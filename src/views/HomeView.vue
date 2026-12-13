@@ -1,6 +1,5 @@
 <!-- 자리만 잡아 둔 화면. 메인 홈은 별도 이슈에서 Figma 'v2 · home / 메인 홈' 기준으로 구현 -->
 <script setup>
-import LogoutButton from '@/components/auth/LogoutButton.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -9,11 +8,11 @@ const auth = useAuthStore()
 <template>
   <main class="placeholder">
     <h1>홈</h1>
-    <!-- 임시: 로그인·로그아웃 흐름 확인용. 프로필 화면(OVENOTE-14·57)이 생기면 그쪽으로 옮기고 여기서는 지운다 -->
+    <!-- 임시: 로그인 상태 확인용. GNB(상단 메뉴)가 생기면 지운다. 로그아웃은 프로필 화면으로 옮김 -->
     <div class="session">
       <template v-if="auth.isLoggedIn">
         <p>{{ auth.user?.nickname }}님으로 로그인되어 있어요.</p>
-        <LogoutButton />
+        <RouterLink :to="{ name: 'profile' }">내 베이킹 프로필로 가기</RouterLink>
       </template>
       <RouterLink v-else :to="{ name: 'login' }">로그인하러 가기</RouterLink>
     </div>
