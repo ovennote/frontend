@@ -1,0 +1,216 @@
+<!-- 새로운 베이킹 페이지 만들기. Figma: v2 · newseries / 새로운 베이킹 페이지 (1440 · 390)
+     항목은 docs(API 명세 5장·ERD 7) 기준: 메뉴 · 제목 · 목표. 카테고리는 메뉴에 딸려 있어 따로 받지 않는다.
+     대표 사진(사진 업로드 API, OVENOTE-71)·시작할 레시피(Recipe)는 해당 기능이 생기면 붙인다. -->
+<script setup>
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+
+import cookieFirst from '@/assets/images/characters/cookie/first-record.png'
+import BaseField from '@/components/common/BaseField.vue'
+import NoteCard from '@/components/common/NoteCard.vue'
+import PageHeading from '@/components/common/PageHeading.vue'
+import PillButton from '@/components/common/PillButton.vue'
+import { pagesApi } from '@/api/pages'
+import { parseApiError } from '@/utils/apiErrors'
+import {
+  PAGE_GOAL_MAX,
+  PAGE_TITLE_MAX,
+  defaultPageTitle,
+  menuOptions,
+  toCreatePayload,
+  validatePageForm,
+} from '@/utils/bakingPage'
+import { hasErrors } from '@/utils/validators'
+
+const router = useRouter()
+
+const menus = ref([])
+const loading = ref(true)
+const loadError = ref('')
+
+const form = reactive({ menuId: '', title: '', goal: '' })
+const errors = reactive({ menuId: '', title: '', goal: '' })
+const formMessage = ref('')
+const saving = ref(false)
+
+const options = computed(() => menuOptions(menus.value))
+const selectedMenu = computed(() => menus.value.find((m) => String(m.menuId) === form.menuId))
+
+// 제목을 직접 고치지 않았으면 메뉴에 맞춰 기본 제목을 채운다
+watch(
+  () => form.menuId,
+  (_, oldId) => {
+    const oldMenu = menus.value.find((m) => String(m.menuId) === oldId)
+    const untouched = !form.title.trim() || form.title === defaultPageTitle(oldMenu?.name)
+    if (untouched) form.title = defaultPageTitle(selectedMenu.value?.name)
+  },
+)
+
+onMounted(async () => {
+  try {
+    menus.value = await pagesApi.listMenus()
+  } catch {
+    loadError.value = '메뉴 목록을 불러오지 못했어요. 잠시 후 새로고침해 주세요.'
+  } finally {
+    loading.value = false
+  }
+})
+
+async function onSubmit() {
+  formMessage.value = ''
+  Object.assign(errors, validatePageForm(form))
+  if (hasErrors(errors)) return
+
+  saving.value = true
+  try {
+    const page = await pagesApi.createPage(toCreatePayload(form))
+    router.replace({ name: 'page-detail', params: { pageId: page.pageId } })
+  } catch (error) {
+    const { fieldErrors, message } = parseApiError(error, ['menuId', 'title', 'goal'])
+    Object.assign(errors, fieldErrors)
+    formMessage.value = message
+  } finally {
+    saving.value = false
+  }
+}
+
+function onCancel() {
+  router.push({ name: 'lab' })
+}
+</script>
+
+<template>
+  <main class="page">
+    <PageHeading
+      eyebrow="나의 연구실  ›  새로운 베이킹 페이지"
+      title="새로운 베이킹 페이지"
+      lead="같은 메뉴의 시도를 하나의 노트로 모아보세요."
+    />
+
+    <p v-if="loading" class="status" role="status">불러오는 중이에요…</p>
+    <p v-else-if="loadError" class="error" role="alert">{{ loadError }}</p>
+
+    <div v-else class="columns">
+      <NoteCard class="columns__main" tag="form" title="무엇을 구워볼까요?" novalidate @submit.prevent="onSubmit">
+        <BaseField
+          v-model="form.menuId"
+          as="select"
+          label="메뉴"
+          required
+          :options="options"
+          :error="errors.menuId"
+          :hint="selectedMenu ? `${selectedMenu.category} 메뉴예요. 만든 뒤에는 메뉴를 바꿀 수 없어요.` : ''"
+          @change="errors.menuId = ''"
+        />
+        <BaseField
+          v-model="form.title"
+          label="페이지 제목"
+          required
+          :error="errors.title"
+          placeholder="나의 마카롱 연구"
+          :maxlength="PAGE_TITLE_MAX"
+          @input="errors.title = ''"
+        />
+        <BaseField
+          v-model="form.goal"
+          as="textarea"
+          label="이번 베이킹의 목표"
+          :error="errors.goal"
+          placeholder="가장자리는 바삭하고 가운데는 촉촉한 쿠키"
+          :maxlength="PAGE_GOAL_MAX"
+          hint="선택 항목이에요. 버전마다 목표를 따로 적을 수도 있어요."
+          @input="errors.goal = ''"
+        />
+
+        <p v-if="formMessage" class="error" role="alert">{{ formMessage }}</p>
+
+        <div class="actions">
+          <PillButton variant="surface" :arrow="false" @click="onCancel">취소</PillButton>
+          <PillButton type="submit" :loading="saving">페이지 만들기</PillButton>
+        </div>
+      </NoteCard>
+
+      <NoteCard class="columns__side" title="새로운 노트의 시작">
+        <img class="side__character" :src="cookieFirst" alt="첫 기록을 앞둔 쿠키" />
+        <p class="side__headline">한 메뉴, 여러 번의 시도.</p>
+        <p class="side__text">페이지 안에서 ver.1부터 차근차근 기록해요. 각 버전의 공개 여부는 버전마다 따로 정할 수 있어요.</p>
+      </NoteCard>
+    </div>
+  </main>
+</template>
+
+<style scoped>
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: calc(var(--content-max) + var(--gutter) * 2);
+  margin: 0 auto;
+  padding: 32px var(--gutter) 40px;
+}
+
+/* Desktop: 폼 760 · 안내 416, 간격 24 */
+.columns {
+  display: flex;
+  gap: var(--space-24);
+  align-items: flex-start;
+}
+
+.columns__main {
+  flex: 760 1 0;
+}
+
+.columns__side {
+  flex: 416 1 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+}
+
+.side__character {
+  display: block;
+  width: 80px;
+  height: auto;
+}
+
+.side__headline {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 26px;
+  line-height: 1.25;
+}
+
+.side__text,
+.status,
+.error {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.error {
+  color: var(--color-red);
+}
+
+@media (max-width: 1199px) {
+  .columns {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .columns__main,
+  .columns__side {
+    flex: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .actions > * {
+    flex: 1 1 0;
+  }
+}
+</style>

@@ -2,6 +2,7 @@
      오븐 항목은 온보딩과 같이 docs 기준(오븐 종류 · 온도 차이 · 메모). -->
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 
 import cookieSaved from '@/assets/images/characters/cookie/saved.png'
 import LogoutButton from '@/components/auth/LogoutButton.vue'
@@ -19,6 +20,7 @@ import { hasErrors, validateNickname } from '@/utils/validators'
 const BIO_MAX = 200
 
 const auth = useAuthStore()
+const router = useRouter()
 
 const me = ref(null) // 서버에 저장된 내 정보 (오른쪽 카드 표시 + 바뀐 항목 비교용)
 const loading = ref(true)
@@ -207,8 +209,7 @@ async function onSubmit() {
         <img class="side__character" :src="cookieSaved" alt="저장을 마친 쿠키" />
         <p class="side__name">{{ me.nickname }}</p>
         <p class="side__follow">팔로워 {{ me.followerCount }}  ·  팔로잉 {{ me.followingCount }}</p>
-        <!-- 베이킹 페이지(OVENOTE-69) 화면이 생기면 연결 -->
-        <PillButton variant="surface" :arrow="false" disabled title="베이킹 페이지 화면 준비 중">
+        <PillButton variant="surface" :arrow="false" @click="router.push({ name: 'lab' })">
           내 베이킹 페이지 보기
         </PillButton>
       </NoteCard>

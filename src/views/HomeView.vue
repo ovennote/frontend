@@ -12,6 +12,7 @@ const auth = useAuthStore()
     <div class="session">
       <template v-if="auth.isLoggedIn">
         <p>{{ auth.user?.nickname }}님으로 로그인되어 있어요.</p>
+        <RouterLink :to="{ name: 'lab' }">나의 연구실로 가기</RouterLink>
         <RouterLink :to="{ name: 'profile' }">내 베이킹 프로필로 가기</RouterLink>
       </template>
       <RouterLink v-else :to="{ name: 'login' }">로그인하러 가기</RouterLink>
