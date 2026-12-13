@@ -21,6 +21,13 @@ const routes = [
     component: () => import('@/views/auth/SignupView.vue'),
     meta: { guestOnly: true },
   },
+  {
+    // 가입 직후 오븐 정보 입력. 화면은 OVENOTE-58 [FE] 온보딩에서 구현
+    path: '/onboarding',
+    name: 'onboarding',
+    component: () => import('@/views/onboarding/OnboardingView.vue'),
+    meta: { requiresAuth: true },
+  },
 ]
 
 const router = createRouter({
