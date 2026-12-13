@@ -74,7 +74,7 @@ export function emptyVersionForm() {
     restMinutes: '',
     temperature: '',
     humidity: '',
-    // 날씨 자동 입력(OVENOTE-73) 전까지는 직접 입력. 자동으로 채운 값을 고치면 USER
+    // 기상청 값으로 채우면 KMA(utils/weather.js), 사용자가 고치거나 직접 입력하면 USER
     envSource: 'USER',
     symptomIds: [],
     symptomText: '',
