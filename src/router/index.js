@@ -22,7 +22,14 @@ const routes = [
     meta: { guestOnly: true },
   },
   {
-    // 가입 직후 오븐 정보 입력. 화면은 OVENOTE-58 [FE] 온보딩에서 구현
+    // 내 정보·오븐 설정·로그아웃. Figma: v2 · profile / 내 베이킹 프로필
+    path: '/profile',
+    name: 'profile',
+    component: () => import('@/views/profile/ProfileView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
+    // 가입 직후 오븐 정보 입력 (OVENOTE-58)
     path: '/onboarding',
     name: 'onboarding',
     component: () => import('@/views/onboarding/OnboardingView.vue'),
