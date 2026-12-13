@@ -35,6 +35,26 @@ const routes = [
     component: () => import('@/views/onboarding/OnboardingView.vue'),
     meta: { requiresAuth: true },
   },
+  {
+    // 내 베이킹 페이지 목록. Figma: v2 · lab / 나의 연구실
+    path: '/lab',
+    name: 'lab',
+    component: () => import('@/views/pages/LabView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
+    // Figma: v2 · newseries / 새로운 베이킹 페이지
+    path: '/pages/new',
+    name: 'page-create',
+    component: () => import('@/views/pages/PageCreateView.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
+    // 로그인 없이도 열린다(남의 페이지는 공개 버전이 있을 때만). Figma: v2 · series
+    path: '/pages/:pageId(\\d+)',
+    name: 'page-detail',
+    component: () => import('@/views/pages/PageDetailView.vue'),
+  },
 ]
 
 const router = createRouter({

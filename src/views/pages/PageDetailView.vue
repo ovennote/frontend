@@ -1,0 +1,441 @@
+<!-- 베이킹 페이지 상세 + 관리(수정·삭제). Figma: v2 · series / 나의 초코칩 쿠키 연구 (1440 · 390)
+     버전 기록·비교는 OVENOTE-72·비교 화면에서 연결한다. 지금은 버튼 자리만 둔다. -->
+<script setup>
+import { computed, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+
+import mongsilRetry from '@/assets/images/characters/mongsil/retry.png'
+import cookieNoResults from '@/assets/images/characters/cookie/no-results.png'
+import BaseField from '@/components/common/BaseField.vue'
+import NoteCard from '@/components/common/NoteCard.vue'
+import PageHeading from '@/components/common/PageHeading.vue'
+import PillButton from '@/components/common/PillButton.vue'
+import TagPill from '@/components/common/TagPill.vue'
+import { pagesApi } from '@/api/pages'
+import { useAuthStore } from '@/stores/auth'
+import { parseApiError } from '@/utils/apiErrors'
+import {
+  PAGE_GOAL_MAX,
+  PAGE_STATUS_OPTIONS,
+  PAGE_TITLE_MAX,
+  formatDate,
+  pageChanges,
+  statusLabel,
+  validateGoal,
+  validateTitle,
+} from '@/utils/bakingPage'
+import { hasErrors } from '@/utils/validators'
+
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+
+const page = ref(null)
+const loading = ref(true)
+const notFound = ref(false)
+const loadError = ref('')
+
+const isOwner = computed(() => Boolean(page.value && auth.user && page.value.author.userId === auth.user.userId))
+const eyebrow = computed(() => {
+  if (!page.value) return '나의 연구실'
+  const where = isOwner.value ? '나의 연구실' : `${page.value.author.nickname}님의 연구`
+  return `${where}  ›  ${page.value.title}`
+})
+
+async function load(pageId) {
+  loading.value = true
+  notFound.value = false
+  loadError.value = ''
+  editing.value = false
+  try {
+    page.value = await pagesApi.getPage(pageId)
+  } catch (error) {
+    page.value = null
+    if (error?.response?.status === 404) notFound.value = true
+    else loadError.value = '페이지를 불러오지 못했어요. 잠시 후 새로고침해 주세요.'
+  } finally {
+    loading.value = false
+  }
+}
+
+// ---- 수정
+const editing = ref(false)
+const form = reactive({ title: '', goal: '', status: 'ing' })
+const errors = reactive({ title: '', goal: '' })
+const formMessage = ref('')
+const savedMessage = ref('')
+const saving = ref(false)
+
+function startEdit() {
+  Object.assign(form, { title: page.value.title, goal: page.value.goal, status: page.value.status })
+  Object.assign(errors, { title: '', goal: '' })
+  formMessage.value = ''
+  savedMessage.value = ''
+  editing.value = true
+}
+
+async function onSave() {
+  formMessage.value = ''
+  errors.title = validateTitle(form.title)
+  errors.goal = validateGoal(form.goal)
+  if (hasErrors(errors)) return
+
+  const changes = pageChanges(page.value, form)
+  if (!Object.keys(changes).length) {
+    editing.value = false
+    return
+  }
+  saving.value = true
+  try {
+    page.value = await pagesApi.updatePage(page.value.pageId, changes)
+    editing.value = false
+    savedMessage.value = '페이지 정보를 저장했어요.'
+  } catch (error) {
+    const { fieldErrors, message } = parseApiError(error, ['title', 'goal', 'status'])
+    if (fieldErrors.status) {
+      formMessage.value = fieldErrors.status
+      delete fieldErrors.status
+    }
+    Object.assign(errors, fieldErrors)
+    if (message) formMessage.value = message
+  } finally {
+    saving.value = false
+  }
+}
+
+// ---- 삭제
+const deleting = ref(false)
+const deleteError = ref('')
+
+async function onDelete() {
+  const versionCount = page.value.versions.length
+  const warning = versionCount
+    ? `'${page.value.title}' 페이지와 안에 있는 버전 ${versionCount}개가 모두 지워져요. 삭제할까요?`
+    : `'${page.value.title}' 페이지를 삭제할까요?`
+  if (!window.confirm(warning)) return
+
+  deleting.value = true
+  deleteError.value = ''
+  try {
+    await pagesApi.deletePage(page.value.pageId)
+    router.replace({ name: 'lab' })
+  } catch (error) {
+    deleteError.value = parseApiError(error).message
+    deleting.value = false
+  }
+}
+
+// 다른 페이지로 바로 이동해도(같은 컴포넌트 재사용) 다시 불러온다. 위의 상태를 모두 선언한 뒤에 실행
+watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
+</script>
+
+<template>
+  <main class="page">
+    <p v-if="loading" class="status" role="status">불러오는 중이에요…</p>
+
+    <div v-else-if="notFound" class="missing">
+      <img class="missing__character" :src="cookieNoResults" alt="" />
+      <h1 class="missing__title">페이지를 찾을 수 없어요</h1>
+      <p class="missing__lead">지워졌거나 아직 공개된 버전이 없는 페이지예요.</p>
+      <RouterLink v-if="auth.isLoggedIn" class="missing__link" :to="{ name: 'lab' }">나의 연구실로 가기</RouterLink>
+    </div>
+
+    <p v-else-if="loadError" class="error" role="alert">{{ loadError }}</p>
+
+    <template v-else-if="page">
+      <PageHeading :eyebrow="eyebrow" :title="page.title" :lead="page.goal" />
+
+      <div class="columns">
+        <!-- 페이지 개요 / 수정 폼 -->
+        <NoteCard
+          v-if="editing"
+          class="columns__main"
+          tag="form"
+          title="페이지 정보 수정"
+          novalidate
+          @submit.prevent="onSave"
+        >
+          <BaseField
+            v-model="form.title"
+            label="페이지 제목"
+            required
+            :error="errors.title"
+            :maxlength="PAGE_TITLE_MAX"
+            @input="errors.title = ''"
+          />
+          <BaseField
+            v-model="form.goal"
+            as="textarea"
+            label="이번 베이킹의 목표"
+            :error="errors.goal"
+            :maxlength="PAGE_GOAL_MAX"
+            @input="errors.goal = ''"
+          />
+          <BaseField v-model="form.status" as="select" label="진행 상태" :options="PAGE_STATUS_OPTIONS" />
+          <p class="note">메뉴({{ page.menu.name }})는 만든 뒤에 바꿀 수 없어요.</p>
+          <p v-if="formMessage" class="error" role="alert">{{ formMessage }}</p>
+          <div class="actions">
+            <PillButton variant="surface" :arrow="false" :disabled="saving" @click="editing = false">취소</PillButton>
+            <PillButton type="submit" :loading="saving">저장</PillButton>
+          </div>
+        </NoteCard>
+
+        <section v-else class="overview columns__main" aria-label="페이지 개요">
+          <div class="overview__tags">
+            <TagPill :tone="page.status === 'done' ? 'butter' : 'sage'">{{ statusLabel(page.status) }}</TagPill>
+            <TagPill>{{ page.menu.name }}</TagPill>
+            <TagPill>버전 {{ page.versions.length }}개</TagPill>
+            <TagPill v-if="isOwner">내 페이지</TagPill>
+            <TagPill v-if="page.overcomeBadge" tone="butter">극복 완료</TagPill>
+          </div>
+          <div class="overview__photo">
+            <img v-if="page.coverImageUrl" :src="page.coverImageUrl" alt="" />
+            <span v-else class="overview__menu-mark" aria-hidden="true">{{ page.menu.name }}</span>
+          </div>
+          <p class="overview__meta">{{ formatDate(page.createdAt) }} 시작 · {{ page.author.nickname }}</p>
+          <p v-if="savedMessage" class="saved" role="status">{{ savedMessage }}</p>
+          <div v-if="isOwner" class="actions">
+            <PillButton variant="surface" :arrow="false" @click="startEdit">페이지 수정</PillButton>
+            <PillButton variant="surface" :arrow="false" :loading="deleting" @click="onDelete">페이지 삭제</PillButton>
+          </div>
+          <p v-if="deleteError" class="error" role="alert">{{ deleteError }}</p>
+        </section>
+
+        <NoteCard v-if="isOwner" class="columns__side" title="다음 한 번의 변화">
+          <img class="side__character" :src="mongsilRetry" alt="다시 도전하는 몽실이" />
+          <template v-if="page.versions.length">
+            <p class="side__headline">한 번에 하나씩 바꿔 봐요</p>
+            <p class="side__text">다른 조건은 유지해 변화의 효과를 확인해요.</p>
+          </template>
+          <template v-else>
+            <p class="side__headline">첫 번째 버전을 남겨 볼까요?</p>
+            <p class="side__text">재료와 굽기, 결과를 기록하면 다음에 바꿔 볼 점을 함께 찾아요.</p>
+          </template>
+          <!-- 버전 작성(OVENOTE-72)·비교 화면이 생기면 연결 -->
+          <PillButton disabled title="버전 기록 화면 준비 중">새 버전 기록하기</PillButton>
+          <PillButton variant="surface" :arrow="false" disabled title="버전이 2개 이상일 때 비교할 수 있어요">
+            버전 나란히 비교
+          </PillButton>
+        </NoteCard>
+      </div>
+
+      <section class="versions" aria-labelledby="versions-title">
+        <h2 id="versions-title" class="versions__title">차곡차곡 쌓인 버전</h2>
+        <p v-if="!page.versions.length" class="versions__empty">아직 기록한 버전이 없어요.</p>
+        <ul v-else class="versions__list">
+          <!-- 최신 버전이 위로 -->
+          <li v-for="v in [...page.versions].reverse()" :key="v.versionId" class="version">
+            <TagPill>ver.{{ v.versionNo }}</TagPill>
+            <p class="version__meta">
+              <template v-if="v.rating">별점 {{ v.rating }}점 · </template>{{ v.isPublic ? '공개' : '비공개' }} ·
+              {{ formatDate(v.createdAt) }}
+            </p>
+          </li>
+        </ul>
+      </section>
+    </template>
+  </main>
+</template>
+
+<style scoped>
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: calc(var(--content-max) + var(--gutter) * 2);
+  margin: 0 auto;
+  padding: 32px var(--gutter) 48px;
+}
+
+/* Desktop: 개요 760 · 다음 변화 416, 간격 24 */
+.columns {
+  display: flex;
+  gap: var(--space-24);
+  align-items: flex-start;
+}
+
+.columns__main {
+  flex: 760 1 0;
+}
+
+.columns__side {
+  flex: 416 1 0;
+}
+
+.overview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-width: 0;
+  padding: var(--space-24);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-20);
+  background: var(--color-surface);
+}
+
+.overview__tags,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.actions {
+  gap: var(--space-12);
+}
+
+/* Figma Notebook photograph crop 712×250 */
+.overview__photo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 712 / 250;
+  overflow: hidden;
+  border-radius: var(--radius-12);
+  background: var(--color-sage);
+}
+
+.overview__photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.overview__menu-mark {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 40px;
+  color: var(--color-primary);
+}
+
+.overview__meta,
+.note,
+.saved,
+.status,
+.error,
+.side__text,
+.versions__empty,
+.version__meta {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.overview__meta,
+.note,
+.version__meta {
+  color: var(--color-muted);
+}
+
+.saved {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.error {
+  color: var(--color-red);
+}
+
+.side__character {
+  display: block;
+  width: 80px;
+  height: auto;
+}
+
+.side__headline {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 26px;
+  line-height: 1.25;
+}
+
+.versions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.versions__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 30px;
+  line-height: 1.25;
+}
+
+.versions__empty {
+  padding: var(--space-24);
+  border: 1px dashed var(--color-line);
+  border-radius: var(--radius-20);
+  text-align: center;
+}
+
+.versions__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.version {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-12);
+  padding: var(--space-24);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-20);
+  background: var(--color-surface);
+}
+
+.missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 48px 0;
+  text-align: center;
+}
+
+.missing__character {
+  width: 140px;
+  height: auto;
+}
+
+.missing__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 36px;
+  line-height: 1.25;
+}
+
+.missing__lead {
+  margin: 0;
+}
+
+.missing__link {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+@media (max-width: 1199px) {
+  .columns {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .columns__main,
+  .columns__side {
+    flex: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .actions > * {
+    flex: 1 1 0;
+  }
+}
+</style>
