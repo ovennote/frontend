@@ -124,7 +124,11 @@ async function onSubmit() {
 
 <template>
   <main class="page">
-    <PageHeading eyebrow="나의 연구실  ›  내 베이킹 프로필" title="내 베이킹 프로필" lead="오븐도 취향도, 나에게 맞게 바꿔요." />
+    <PageHeading
+      :crumbs="[{ label: '나의 연구실', to: { name: 'lab' } }, { label: '내 베이킹 프로필' }]"
+      title="내 베이킹 프로필"
+      lead="오븐도 취향도, 나에게 맞게 바꿔요."
+    />
 
     <p v-if="loading" class="status" role="status">불러오는 중이에요…</p>
     <p v-else-if="loadError" class="error" role="alert">{{ loadError }}</p>

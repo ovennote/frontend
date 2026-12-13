@@ -75,7 +75,7 @@ async function onSubmit() {
 
 <template>
   <main class="page">
-    <PageHeading :eyebrow="`나의 연구실  ›  ${title}`" :title="title" lead="GETTING STARTED · 01 / 01" />
+    <PageHeading :crumbs="[{ label: '나의 연구실', to: { name: 'lab' } }, { label: title }]" :title="title" lead="GETTING STARTED · 01 / 01" />
     <p class="intro">내 환경을 기록하면 더 나다운 실험을 이어갈 수 있어요.</p>
 
     <div class="columns">

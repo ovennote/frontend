@@ -39,6 +39,7 @@
   --content-max: 1200px;
   --gutter: 120px;
   --touch-min: 44px;
+  --tabbar-height: 76px; /* Figma Tab bar / Mobile 390×76 */
 }
 
 @media (max-width: 1199px) {

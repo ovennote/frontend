@@ -1,48 +1,55 @@
-<!-- 자리만 잡아 둔 화면. 메인 홈은 별도 이슈에서 Figma 'v2 · home / 메인 홈' 기준으로 구현 -->
+<!-- 메인 홈 자리. 실제 홈은 Figma 'v2 · home / 메인 홈' 기준으로 별도 작업에서 구현한다.
+     메뉴 이동은 상단 메뉴·하단 탭바(OVENOTE-151)로 하므로 여기엔 시작하기 안내만 둔다 -->
 <script setup>
+import { useRouter } from 'vue-router'
+
+import cookieWelcome from '@/assets/images/characters/cookie/welcome.png'
+import PageHeading from '@/components/common/PageHeading.vue'
+import PillButton from '@/components/common/PillButton.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
+const router = useRouter()
 </script>
 
 <template>
-  <main class="placeholder">
-    <h1>홈</h1>
-    <!-- 임시: 로그인 상태 확인용. GNB(상단 메뉴)가 생기면 지운다. 로그아웃은 프로필 화면으로 옮김 -->
-    <div class="session">
+  <main class="home">
+    <PageHeading
+      title="작은 실패가, 나만의 레시피가 되는 곳"
+      :lead="auth.isLoggedIn ? `${auth.user?.nickname ?? ''}님, 오늘은 무엇을 구워 볼까요?` : '구울 때마다 조금 더 나답게.'"
+    />
+    <section class="start">
+      <img class="start__character" :src="cookieWelcome" alt="" />
       <template v-if="auth.isLoggedIn">
-        <p>{{ auth.user?.nickname }}님으로 로그인되어 있어요.</p>
-        <RouterLink :to="{ name: 'lab' }">나의 연구실로 가기</RouterLink>
-        <RouterLink :to="{ name: 'profile' }">내 베이킹 프로필로 가기</RouterLink>
+        <PillButton @click="router.push({ name: 'lab' })">나의 연구실로 가기</PillButton>
       </template>
-      <RouterLink v-else :to="{ name: 'login' }">로그인하러 가기</RouterLink>
-    </div>
+      <template v-else>
+        <PillButton @click="router.push({ name: 'login' })">로그인</PillButton>
+        <PillButton variant="surface" :arrow="false" @click="router.push({ name: 'signup' })">회원가입</PillButton>
+      </template>
+    </section>
   </main>
 </template>
 
 <style scoped>
-.placeholder {
-  max-width: var(--content-max);
-  margin: 0 auto;
-  padding: 32px var(--gutter);
-}
-
-h1 {
-  font-family: var(--font-display);
-  font-size: 44px;
-  line-height: 1.25;
-  margin: 0;
-}
-
-.session {
+.home {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-16);
-  margin-top: var(--space-24);
+  gap: 28px;
+  max-width: calc(var(--content-max) + var(--gutter) * 2);
+  margin: 0 auto;
+  padding: 32px var(--gutter) 48px;
 }
 
-.session p {
-  margin: 0;
+.start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-16);
+}
+
+.start__character {
+  width: 96px;
+  height: auto;
 }
 </style>

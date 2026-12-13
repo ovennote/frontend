@@ -1,0 +1,93 @@
+// 인증이 필요한 화면은 meta.requiresAuth, 로그인·회원가입은 meta.guestOnly (guards.js 참고)
+// meta.nav: 상단 메뉴(GNB)·하단 탭바에서 불이 들어올 항목 (layout/nav.js의 key)
+// meta.focus: 글쓰기 단계처럼 하단 탭바·푸터 없이 집중하는 화면 (Figma write 1~3 단계)
+const ComingSoonView = () => import('@/views/ComingSoonView.vue')
+
+export const routes = [
+  {
+    path: '/',
+    name: 'home',
+    component: () => import('@/views/HomeView.vue'),
+    meta: { nav: 'home' },
+  },
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('@/views/auth/LoginView.vue'),
+    meta: { guestOnly: true },
+  },
+  {
+    path: '/signup',
+    name: 'signup',
+    component: () => import('@/views/auth/SignupView.vue'),
+    meta: { guestOnly: true },
+  },
+  {
+    // 내 정보·오븐 설정·로그아웃. Figma: v2 · profile / 내 베이킹 프로필
+    path: '/profile',
+    name: 'profile',
+    component: () => import('@/views/profile/ProfileView.vue'),
+    meta: { requiresAuth: true, nav: 'me' },
+  },
+  {
+    // 가입 직후 오븐 정보 입력 (OVENOTE-58)
+    path: '/onboarding',
+    name: 'onboarding',
+    component: () => import('@/views/onboarding/OnboardingView.vue'),
+    meta: { requiresAuth: true, nav: 'me' },
+  },
+  {
+    // 내 베이킹 페이지 목록. Figma: v2 · lab / 나의 연구실
+    path: '/lab',
+    name: 'lab',
+    component: () => import('@/views/pages/LabView.vue'),
+    meta: { requiresAuth: true, nav: 'lab' },
+  },
+  {
+    // Figma: v2 · newseries / 새로운 베이킹 페이지
+    path: '/pages/new',
+    name: 'page-create',
+    component: () => import('@/views/pages/PageCreateView.vue'),
+    meta: { requiresAuth: true, nav: 'write' },
+  },
+  {
+    // 로그인 없이도 열린다(남의 페이지는 공개 버전이 있을 때만). Figma: v2 · series
+    path: '/pages/:pageId(\\d+)',
+    name: 'page-detail',
+    component: () => import('@/views/pages/PageDetailView.vue'),
+    meta: { nav: 'lab' },
+  },
+
+  // ---- 아직 화면이 없는 메뉴: 메뉴가 끊기지 않도록 '준비 중' 화면을 연결해 둔다. 화면을 만들면 교체
+  {
+    path: '/explore',
+    name: 'explore',
+    component: ComingSoonView,
+    meta: { nav: 'explore', title: '레시피 탐색' },
+  },
+  {
+    path: '/ai',
+    name: 'ai-baking',
+    component: ComingSoonView,
+    meta: { requiresAuth: true, nav: 'ai', title: 'AI 베이킹' },
+  },
+  {
+    path: '/dashboard',
+    name: 'dashboard',
+    component: ComingSoonView,
+    meta: { requiresAuth: true, nav: 'dashboard', title: '대시보드' },
+  },
+  {
+    path: '/recipe-book',
+    name: 'recipe-book',
+    component: ComingSoonView,
+    meta: { requiresAuth: true, nav: 'book', title: '레시피북' },
+  },
+  {
+    // 없는 주소
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    component: ComingSoonView,
+    meta: { title: '페이지를 찾을 수 없어요', notFound: true },
+  },
+]
