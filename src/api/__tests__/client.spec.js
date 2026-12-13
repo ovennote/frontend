@@ -96,4 +96,15 @@ describe('api client', () => {
     expect(onFailure).not.toHaveBeenCalled()
     expect(tokenStorage.getRefresh()).toBe('r')
   })
+
+  it('skipAuthFailure 요청은 재발급이 실패해도 로그인 화면 이동 핸들러를 부르지 않는다', async () => {
+    tokenStorage.setTokens({ accessToken: 'stale', refreshToken: 'expired' })
+    refreshSpy.mockRejectedValue(new Error('401'))
+
+    await expect(client.post('/accounts/logout/', {}, { skipAuthFailure: true })).rejects.toThrow()
+
+    expect(refreshSpy).toHaveBeenCalledTimes(1)
+    expect(onFailure).not.toHaveBeenCalled()
+    expect(tokenStorage.getRefresh()).toBeNull()
+  })
 })

@@ -7,6 +7,9 @@ export const accountsApi = {
 
   login: ({ email, password }) => client.post(LOGIN_URL, { email, password }).then((r) => r.data),
 
+  // 204. access 만료 시엔 인터셉터가 재발급 후 다시 보낸다
+  logout: (refreshToken) => client.post('/accounts/logout/', { refreshToken }, { skipAuthFailure: true }),
+
   checkEmail: (email) =>
     client.get('/accounts/check-email/', { params: { email } }).then((r) => r.data.available),
 
