@@ -2,15 +2,17 @@
 // 로그인·회원가입 왼쪽 환영 영역. Figma: Authentication / Welcome
 // 사진은 시트에서 잘라 쓰고, 캐릭터는 배경이 투명한 개별 PNG를 사용한다.
 import photoSheet from '@/assets/images/photo-cookie.png'
+import cookieWelcome from '@/assets/images/characters/cookie/welcome.png'
 import mongsilFirstRecord from '@/assets/images/characters/mongsil/first-record.png'
 
 defineProps({
-  // 화면별 캐릭터 컷 (회원가입: 몽실/첫 기록). 로그인(쿠키/환영)은 OVENOTE-53에서 추가
+  // 화면별 캐릭터 컷 (회원가입: 몽실/첫 기록, 로그인: 쿠키/환영)
   character: { type: String, default: 'mongsil-first' },
 })
 
 const characters = {
   'mongsil-first': { src: mongsilFirstRecord, alt: '노트에 첫 기록을 적는 몽실이' },
+  'cookie-welcome': { src: cookieWelcome, alt: '손을 흔들며 반기는 쿠키' },
 }
 </script>
 

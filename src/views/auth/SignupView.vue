@@ -4,7 +4,8 @@ import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { accountsApi } from '@/api/accounts'
-import AuthWelcome from '@/components/auth/AuthWelcome.vue'
+import AuthCard from '@/components/auth/AuthCard.vue'
+import AuthLayout from '@/components/auth/AuthLayout.vue'
 import BaseField from '@/components/common/BaseField.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -104,158 +105,81 @@ async function onSubmit() {
 </script>
 
 <template>
-  <main class="page">
-    <header class="heading">
-      <p class="heading__eyebrow">OVENOTE · 나만의 베이킹 노트</p>
-      <h1 class="heading__title">나만의 베이킹 노트를 시작해요</h1>
-      <p class="heading__lead">실패도 성공도, 다음 베이킹의 좋은 힌트가 돼요.</p>
-    </header>
+  <AuthLayout title="나만의 베이킹 노트를 시작해요" character="mongsil-first">
+    <AuthCard
+      title="회원가입"
+      :message="formMessage"
+      :switch-to="{ name: 'login' }"
+      switch-text="이미 계정이 있나요? 로그인"
+      @submit="onSubmit"
+    >
+      <BaseField
+        v-model="form.nickname"
+        label="닉네임"
+        required
+        :error="errors.nickname"
+        placeholder="도연의 오븐"
+        autocomplete="nickname"
+        :maxlength="20"
+        @input="errors.nickname = ''"
+        @blur="onNicknameBlur"
+      />
+      <BaseField
+        v-model="form.email"
+        label="이메일"
+        required
+        :error="errors.email"
+        type="email"
+        placeholder="you@example.com"
+        autocomplete="email"
+        @input="errors.email = ''"
+        @blur="onEmailBlur"
+      />
+      <BaseField
+        v-model="form.password"
+        label="비밀번호"
+        required
+        :error="errors.password"
+        type="password"
+        placeholder="비밀번호를 입력하세요"
+        autocomplete="new-password"
+        hint="8자 이상, 숫자로만 이루어지지 않게"
+        @input="errors.password = ''"
+        @blur="onPasswordBlur"
+      />
+      <BaseField
+        v-model="form.passwordConfirm"
+        label="비밀번호 확인"
+        required
+        :error="errors.passwordConfirm"
+        type="password"
+        placeholder="비밀번호를 한 번 더 입력하세요"
+        autocomplete="new-password"
+        @input="errors.passwordConfirm = ''"
+        @blur="onPasswordConfirmBlur"
+      />
 
-    <div class="auth">
-      <AuthWelcome class="auth__welcome" character="mongsil-first" />
+      <fieldset class="agreements" :aria-invalid="Boolean(errors.agreements)">
+        <legend class="visually-hidden">약관 동의</legend>
+        <label class="check">
+          <input v-model="form.agreeTerms" type="checkbox" @change="errors.agreements = ''" />
+          <span>이용약관 동의 (필수)</span>
+        </label>
+        <label class="check">
+          <input v-model="form.agreePrivacy" type="checkbox" @change="errors.agreements = ''" />
+          <span>개인정보 처리방침 동의 (필수)</span>
+        </label>
+        <p v-if="errors.agreements" class="error" role="alert">{{ errors.agreements }}</p>
+      </fieldset>
 
-      <form class="card" novalidate @submit.prevent="onSubmit">
-        <h2 class="card__title">회원가입</h2>
-
-        <BaseField
-          v-model="form.nickname"
-          label="닉네임"
-          required
-          :error="errors.nickname"
-          placeholder="도연의 오븐"
-          autocomplete="nickname"
-          :maxlength="20"
-          @input="errors.nickname = ''"
-          @blur="onNicknameBlur"
-        />
-        <BaseField
-          v-model="form.email"
-          label="이메일"
-          required
-          :error="errors.email"
-          type="email"
-          placeholder="you@example.com"
-          autocomplete="email"
-          @input="errors.email = ''"
-          @blur="onEmailBlur"
-        />
-        <BaseField
-          v-model="form.password"
-          label="비밀번호"
-          required
-          :error="errors.password"
-          type="password"
-          placeholder="비밀번호를 입력하세요"
-          autocomplete="new-password"
-          hint="8자 이상, 숫자로만 이루어지지 않게"
-          @input="errors.password = ''"
-          @blur="onPasswordBlur"
-        />
-        <BaseField
-          v-model="form.passwordConfirm"
-          label="비밀번호 확인"
-          required
-          :error="errors.passwordConfirm"
-          type="password"
-          placeholder="비밀번호를 한 번 더 입력하세요"
-          autocomplete="new-password"
-          @input="errors.passwordConfirm = ''"
-          @blur="onPasswordConfirmBlur"
-        />
-
-        <fieldset class="agreements" :aria-invalid="Boolean(errors.agreements)">
-          <legend class="visually-hidden">약관 동의</legend>
-          <label class="check">
-            <input v-model="form.agreeTerms" type="checkbox" @change="errors.agreements = ''" />
-            <span>이용약관 동의 (필수)</span>
-          </label>
-          <label class="check">
-            <input v-model="form.agreePrivacy" type="checkbox" @change="errors.agreements = ''" />
-            <span>개인정보 처리방침 동의 (필수)</span>
-          </label>
-          <p v-if="errors.agreements" class="error" role="alert">{{ errors.agreements }}</p>
-        </fieldset>
-
+      <template #actions>
         <PillButton type="submit" :loading="submitting">가입하고 프로필 설정</PillButton>
-
-        <p v-if="formMessage" class="error" role="alert">{{ formMessage }}</p>
-
-        <RouterLink class="card__switch" :to="{ name: 'login' }">이미 계정이 있나요? 로그인</RouterLink>
-        <p class="card__note">입력 오류는 해당 항목 아래에 표시됩니다.</p>
-      </form>
-    </div>
-  </main>
+      </template>
+    </AuthCard>
+  </AuthLayout>
 </template>
 
 <style scoped>
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-  max-width: calc(var(--content-max) + var(--gutter) * 2);
-  margin: 0 auto;
-  padding: 32px var(--gutter) 40px;
-}
-
-.heading {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.heading__eyebrow {
-  margin: 0;
-  font-size: var(--text-small);
-  line-height: 1.45;
-}
-
-.heading__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 44px;
-  line-height: 1.25;
-}
-
-.heading__lead {
-  margin: 0;
-  font-size: 16px;
-  line-height: var(--leading-body);
-}
-
-/* Desktop: 환영 570 · 폼 582, 간격 48 */
-.auth {
-  display: flex;
-  gap: var(--space-48);
-  align-items: flex-start;
-}
-
-.auth__welcome {
-  flex: 570 1 0;
-  min-width: 0;
-}
-
-.card {
-  flex: 582 1 0;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-16);
-  padding: var(--space-24);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-20);
-  background: var(--color-surface);
-}
-
-.card__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 26px;
-  line-height: 1.25;
-}
-
 .agreements {
   display: flex;
   flex-direction: column;
@@ -289,23 +213,6 @@ async function onSubmit() {
   color: var(--color-red);
 }
 
-.card__switch {
-  font-size: var(--text-label);
-  font-weight: 500;
-  line-height: var(--leading-body);
-  text-decoration: none;
-}
-
-.card__switch:hover {
-  text-decoration: underline;
-}
-
-.card__note {
-  margin: 0;
-  font-size: var(--text-small);
-  line-height: var(--leading-body);
-}
-
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -313,29 +220,5 @@ async function onSubmit() {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
-}
-
-/* Tablet 768–1199: 폼과 상세 정보는 1열 전환 (디자인 가이드) */
-@media (max-width: 1199px) {
-  .auth {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .auth__welcome,
-  .card {
-    flex: none;
-  }
-}
-
-/* Mobile 390 */
-@media (max-width: 767px) {
-  .heading__title {
-    font-size: 32px;
-  }
-
-  .heading__lead {
-    font-size: 14px;
-  }
 }
 </style>
