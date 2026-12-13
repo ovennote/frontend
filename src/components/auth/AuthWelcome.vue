@@ -1,8 +1,8 @@
 <script setup>
 // 로그인·회원가입 왼쪽 환영 영역. Figma: Authentication / Welcome
-// 사진·캐릭터 에셋은 여러 컷이 한 장에 모인 시트라, Figma 프레임과 같은 영역만 CSS로 잘라 보여준다.
+// 사진은 시트에서 잘라 쓰고, 캐릭터는 배경이 투명한 개별 PNG를 사용한다.
 import photoSheet from '@/assets/images/photo-cookie.png'
-import mongsilSheet from '@/assets/images/mongsil-sprite.png'
+import mongsilFirstRecord from '@/assets/images/characters/mongsil/first-record.png'
 
 defineProps({
   // 화면별 캐릭터 컷 (회원가입: 몽실/첫 기록). 로그인(쿠키/환영)은 OVENOTE-53에서 추가
@@ -10,7 +10,7 @@ defineProps({
 })
 
 const characters = {
-  'mongsil-first': { src: mongsilSheet, alt: '노트에 첫 기록을 적는 몽실이' },
+  'mongsil-first': { src: mongsilFirstRecord, alt: '노트에 첫 기록을 적는 몽실이' },
 }
 </script>
 
@@ -62,23 +62,18 @@ const characters = {
   align-items: flex-start;
 }
 
-/* 몽실 시트(4×2)에서 '첫 기록' 컷: 96×93.33 프레임에 409.6px 폭, 왼쪽 -107.73 / 위 -29.33 */
+/* 투명 PNG 전체를 표시해 캐릭터와 소품이 잘리지 않게 한다. */
 .welcome__sticker {
-  position: relative;
   flex: none;
   width: 96px;
   aspect-ratio: 96 / 93.333;
-  overflow: hidden;
-  border-radius: var(--radius-20);
-  background: var(--color-cream);
 }
 
 .welcome__sticker img {
-  position: absolute;
-  width: 426.67%;
-  max-width: none;
-  left: -112.22%;
-  top: -31.43%;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .welcome__copy {
