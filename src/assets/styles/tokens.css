@@ -1,0 +1,51 @@
+/* OVENOTE 디자인 토큰 — Figma "00 · Design guide & assets" 기준 */
+:root {
+  /* Brand palette */
+  --color-cream: #fff8ef;
+  --color-primary: #80502b;
+  --color-butter: #ffdc76;
+  --color-peach: #f4dfbe;
+  --color-sage: #edf0d8;
+  /* Neutral */
+  --color-ink: #422919;
+  --color-surface: #fffbf5;
+  --color-line: #e8dccd;
+
+  /* Typography */
+  --font-sans: 'Noto Sans KR', system-ui, -apple-system, sans-serif;
+  --font-display: 'Gaegu', 'Noto Sans KR', cursive; /* 손글씨 제목 */
+  --text-small: 13px;
+  --text-label: 14px;
+  --text-body: 15px;
+  --text-h3: 19px;
+  --leading-body: 1.55;
+
+  /* Spacing */
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-48: 48px;
+
+  /* Radius */
+  --radius-12: 12px;
+  --radius-20: 20px;
+  --radius-28: 28px;
+  --radius-pill: 999px;
+
+  /* Layout — Desktop 1440(콘텐츠 1200, 좌우 120) / Tablet 768–1199(좌우 32) / Mobile 390(최소 360, 좌우 20) */
+  --content-max: 1200px;
+  --gutter: 120px;
+  --touch-min: 44px;
+}
+
+@media (max-width: 1199px) {
+  :root {
+    --gutter: 32px;
+  }
+}
+
+@media (max-width: 767px) {
+  :root {
+    --gutter: 20px;
+  }
+}
