@@ -71,7 +71,8 @@ client.interceptors.response.use(
       return client(original)
     } catch (refreshError) {
       tokenStorage.clear()
-      onAuthFailure()
+      // 로그아웃처럼 호출한 쪽이 이후 이동을 직접 정하는 요청은 로그인 화면으로 보내지 않는다
+      if (!original.skipAuthFailure) onAuthFailure()
       return Promise.reject(refreshError)
     }
   },

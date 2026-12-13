@@ -1,9 +1,11 @@
 <script setup>
-// Figma: OVENOTE / Pill button / Butter
+// Figma: OVENOTE / Pill button / Butter (기본), Action / 로그아웃 같은 보조 버튼은 variant="surface"
 import arrowRight from '@/assets/icons/arrow-right.svg'
 
 defineProps({
   type: { type: String, default: 'button' },
+  // butter: 주요 동작(노란 배경) / surface: 보조 동작(밝은 배경 + 테두리)
+  variant: { type: String, default: 'butter', validator: (v) => ['butter', 'surface'].includes(v) },
   arrow: { type: Boolean, default: true },
   loading: { type: Boolean, default: false },
   disabled: { type: Boolean, default: false },
@@ -11,7 +13,7 @@ defineProps({
 </script>
 
 <template>
-  <button class="pill" :type="type" :disabled="disabled || loading" :aria-busy="loading">
+  <button class="pill" :class="`pill--${variant}`" :type="type" :disabled="disabled || loading" :aria-busy="loading">
     <span class="pill__label"><slot /></span>
     <img v-if="arrow" class="pill__icon" :src="arrowRight" alt="" width="24" height="24" />
   </button>
@@ -30,6 +32,11 @@ defineProps({
   background: var(--color-butter);
   cursor: pointer;
   transition: filter 0.15s;
+}
+
+.pill--surface {
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
 }
 
 .pill:hover:not(:disabled) {
