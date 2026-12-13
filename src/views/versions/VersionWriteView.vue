@@ -1,7 +1,7 @@
 <!-- 버전(베이킹 기록) 작성·수정. Figma: v2 · write1 / 레시피 → write2 / 굽기와 환경 → write / 새 기록 · 결과 남기기
      (1440 · 768 · 390). 항목은 docs(API 명세 6장 VersionRequest) 기준.
      Figma의 '이전 기록에서 바꾼 점'·'오븐·환경 메모'는 API에 칸이 없어 아직 받지 않는다.
-     날씨 자동 입력은 OVENOTE-73, AI 분석 요청은 분석 기능에서 연결한다. -->
+     새 기록의 2단계에 처음 들어오면 기온·습도를 기상청 값으로 채운다(OVENOTE-73). AI 분석 요청은 분석 기능에서 연결한다. -->
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -17,6 +17,7 @@ import TagPill from '@/components/common/TagPill.vue'
 import { pagesApi } from '@/api/pages'
 import { usersApi } from '@/api/users'
 import { versionsApi } from '@/api/versions'
+import { weatherApi } from '@/api/weather'
 import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
 import { hasErrors } from '@/utils/validators'
@@ -40,6 +41,7 @@ import {
   validateImageFile,
   validateStep,
 } from '@/utils/version'
+import { environmentNote, formatBaseTime, loadCurrentWeather, weatherErrorMessage, weatherToForm } from '@/utils/weather'
 
 const route = useRoute()
 const router = useRouter()
@@ -62,6 +64,11 @@ const formMessage = ref('')
 const saving = ref(false)
 let savedSnapshot = ''
 let leaving = false
+
+// 날씨 자동 입력 상태: idle | loading | filled | failed
+const weather = reactive({ state: 'idle', message: '', baseTime: '', usedDefaultLocation: false })
+let envTouched = false // 사용자가 기온·습도를 직접 건드림 → 늦게 온 자동 값으로 덮어쓰지 않는다
+let weatherRequest = 0 // 마지막 요청만 반영 (화면을 옮기거나 다시 불러온 경우)
 
 const versionNo = computed(() => (isEdit.value ? version.value?.versionNo : nextVersionNo(page.value?.versions)))
 const title = computed(() =>
@@ -89,7 +96,14 @@ function resetForm(values) {
   savedSnapshot = JSON.stringify(form)
 }
 
+function resetWeather() {
+  weatherRequest += 1
+  Object.assign(weather, { state: 'idle', message: '', baseTime: '', usedDefaultLocation: false })
+  envTouched = false
+}
+
 async function load() {
+  resetWeather()
   loading.value = true
   loadProblem.value = ''
   step.value = 1
@@ -183,11 +197,55 @@ function removeIngredient(index) {
   errors.ingredients = ''
 }
 
-// ---- 환경: 자동으로 채운 값(OVENOTE-73)을 고치면 출처를 '직접 입력'으로
+// ---- 환경: 기상청 값으로 채우고(OVENOTE-73), 사용자가 고치면 출처를 '직접 입력'으로
 function onEnvInput(field) {
+  envTouched = true
   form.envSource = 'USER'
   errors[field] = ''
 }
+
+async function fillWeather() {
+  const request = ++weatherRequest
+  Object.assign(weather, { state: 'loading', message: '' })
+  try {
+    const data = await loadCurrentWeather({ api: weatherApi })
+    if (request !== weatherRequest) return
+    if (envTouched) {
+      // 불러오는 사이 직접 입력했으면 그 값을 살린다
+      weather.state = 'idle'
+      return
+    }
+    // 자동으로 채운 값만으로는 '작성 중'으로 보지 않는다 (나가기 확인 창이 뜨지 않게)
+    const wasDirty = isDirty()
+    Object.assign(form, weatherToForm(data))
+    errors.temperature = ''
+    errors.humidity = ''
+    if (!wasDirty) savedSnapshot = JSON.stringify(form)
+    Object.assign(weather, {
+      state: 'filled',
+      baseTime: formatBaseTime(data.baseTime),
+      usedDefaultLocation: data.usedDefaultLocation,
+    })
+  } catch (error) {
+    if (request !== weatherRequest) return
+    Object.assign(weather, { state: 'failed', message: weatherErrorMessage(error) })
+  }
+}
+
+function onRefetchWeather() {
+  envTouched = false
+  fillWeather()
+}
+
+// 새 기록에서 2단계에 처음 들어오면 자동으로 불러온다. 위치 권한은 이때(환경 칸이 보일 때) 묻는다.
+// 지난 기록을 고칠 때는 지금 날씨가 그날 날씨가 아니라서 불러오지 않는다.
+watch(step, (no) => {
+  if (no !== 2 || isEdit.value || weather.state !== 'idle' || envTouched) return
+  if (form.temperature || form.humidity) return
+  fillWeather()
+})
+
+const envNote = computed(() => environmentNote({ ...weather, envSource: form.envSource }))
 
 // ---- 결과
 function toggleSymptom(id) {
@@ -301,9 +359,11 @@ const ingredientCount = computed(() => filledIngredients(form.ingredients).lengt
 const summaryBake = computed(() =>
   form.ovenTemp && form.bakeMinutes ? formatBake({ ovenTemp: form.ovenTemp, bakeMinutes: form.bakeMinutes }) : '아직 비어 있어요',
 )
-const summaryEnv = computed(
-  () => formatEnvironment({ temperature: form.temperature || null, humidity: form.humidity || null }) || '기록하지 않았어요',
-)
+const summaryEnv = computed(() => {
+  const text = formatEnvironment({ temperature: form.temperature || null, humidity: form.humidity || null })
+  if (!text) return '기록하지 않았어요'
+  return form.envSource === 'KMA' ? `${text} (기상청)` : text
+})
 
 watch(() => [route.name, route.params.pageId, route.params.versionId], load, { immediate: true })
 </script>
@@ -469,8 +529,19 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
               />
             </div>
 
-            <h3 class="group-label group-label--section">오늘의 환경</h3>
-            <div class="pair">
+            <div class="env-heading">
+              <h3 class="group-label group-label--section">오늘의 환경</h3>
+              <button
+                v-if="!isEdit && weather.state !== 'loading'"
+                type="button"
+                class="env-refetch"
+                @click="onRefetchWeather"
+              >
+                <LineIcon name="thermometer" :size="16" />
+                {{ weather.state === 'idle' ? '지금 날씨 불러오기' : '다시 불러오기' }}
+              </button>
+            </div>
+            <div class="pair" :aria-busy="weather.state === 'loading'">
               <BaseField
                 v-model="form.temperature"
                 label="기온 (°C) · 선택"
@@ -488,7 +559,9 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
                 @input="onEnvInput('humidity')"
               />
             </div>
-            <p class="note">기온과 습도를 남겨 두면 결과가 달라진 이유를 찾을 때 도움이 돼요.</p>
+            <p class="note" :class="{ 'note--warn': weather.state === 'failed' }" role="status" aria-live="polite">
+              {{ envNote }}
+            </p>
           </section>
 
           <!-- 3. 결과 남기기 -->
@@ -943,6 +1016,47 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+}
+
+.env-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.env-refetch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch-min);
+  padding: 0 14px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-small);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.env-refetch:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.pair[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.note--warn {
+  color: var(--color-red);
+}
+
+/* 한글 안내 문구가 단어 중간에서 줄바꿈되지 않게 (모바일) */
+.env-heading + .pair + .note {
+  word-break: keep-all;
 }
 
 .readonly__value {
