@@ -1,0 +1,15 @@
+import client from './client'
+
+// API 명세서 1. 인증 / 회원
+export const accountsApi = {
+  signup: ({ email, password, nickname }) =>
+    client.post('/accounts/signup/', { email, password, nickname }).then((r) => r.data),
+
+  login: ({ email, password }) => client.post('/accounts/login/', { email, password }).then((r) => r.data),
+
+  checkEmail: (email) =>
+    client.get('/accounts/check-email/', { params: { email } }).then((r) => r.data.available),
+
+  checkNickname: (nickname) =>
+    client.get('/accounts/check-nickname/', { params: { nickname } }).then((r) => r.data.available),
+}

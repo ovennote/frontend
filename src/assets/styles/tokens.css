@@ -10,6 +10,9 @@
   --color-ink: #422919;
   --color-surface: #fffbf5;
   --color-line: #e8dccd;
+  --color-muted: #796653;
+  /* Accent — 태그 Tone=red. 입력 오류 표시에도 사용 */
+  --color-red: #ab613c;
 
   /* Typography */
   --font-sans: 'Noto Sans KR', system-ui, -apple-system, sans-serif;

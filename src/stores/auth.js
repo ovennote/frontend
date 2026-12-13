@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
+import { accountsApi } from '@/api/accounts'
 import { tokenStorage } from '@/api/tokenStorage'
 
 const USER_KEY = 'ovenote.user'
@@ -13,7 +14,7 @@ function loadUser() {
   }
 }
 
-// 로그인 상태의 단일 출처. 로그인·로그아웃 API 호출은 OVENOTE-53/54에서 이 스토어에 액션으로 추가한다.
+// 로그인 상태의 단일 출처. 로그아웃 API 호출은 OVENOTE-54에서 추가한다.
 export const useAuthStore = defineStore('auth', () => {
   // 화면 표시용 최소 정보 { userId, nickname, profileImageUrl }
   const user = ref(loadUser())
@@ -34,11 +35,18 @@ export const useAuthStore = defineStore('auth', () => {
     else localStorage.removeItem(USER_KEY)
   }
 
+  // 로그인 API 호출 후 세션 저장 (회원가입 직후 자동 로그인, 로그인 화면에서 공용)
+  async function login(credentials) {
+    const data = await accountsApi.login(credentials)
+    setSession(data)
+    return data.user
+  }
+
   function clearSession() {
     tokenStorage.clear()
     hasToken.value = false
     setUser(null)
   }
 
-  return { user, isLoggedIn, setSession, setUser, clearSession }
+  return { user, isLoggedIn, setSession, setUser, login, clearSession }
 })
