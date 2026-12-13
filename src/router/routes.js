@@ -58,6 +58,34 @@ export const routes = [
     meta: { nav: 'lab' },
   },
 
+  {
+    // GNB·탭바 '기록하기': 어느 페이지에 기록할지 고른다
+    path: '/write',
+    name: 'write',
+    component: () => import('@/views/versions/WritePickView.vue'),
+    meta: { requiresAuth: true, nav: 'write' },
+  },
+  {
+    // 버전 작성 1~3단계. Figma: v2 · write1 / write2 / write (결과 남기기)
+    path: '/pages/:pageId(\\d+)/versions/new',
+    name: 'version-create',
+    component: () => import('@/views/versions/VersionWriteView.vue'),
+    meta: { requiresAuth: true, nav: 'write', focus: true },
+  },
+  {
+    path: '/versions/:versionId(\\d+)/edit',
+    name: 'version-edit',
+    component: () => import('@/views/versions/VersionWriteView.vue'),
+    meta: { requiresAuth: true, nav: 'lab', focus: true },
+  },
+  {
+    // 로그인 없이도 열린다(비공개는 본인만). Figma: v2 · record / v2 · request
+    path: '/versions/:versionId(\\d+)',
+    name: 'version-detail',
+    component: () => import('@/views/versions/VersionDetailView.vue'),
+    meta: { nav: 'lab' },
+  },
+
   // ---- 아직 화면이 없는 메뉴: 메뉴가 끊기지 않도록 '준비 중' 화면을 연결해 둔다. 화면을 만들면 교체
   {
     path: '/explore',

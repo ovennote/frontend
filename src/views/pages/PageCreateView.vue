@@ -3,7 +3,7 @@
      대표 사진(사진 업로드 API, OVENOTE-71)·시작할 레시피(Recipe)는 해당 기능이 생기면 붙인다. -->
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import cookieFirst from '@/assets/images/characters/cookie/first-record.png'
 import BaseField from '@/components/common/BaseField.vue'
@@ -22,6 +22,7 @@ import {
 } from '@/utils/bakingPage'
 import { hasErrors } from '@/utils/validators'
 
+const route = useRoute()
 const router = useRouter()
 
 const menus = ref([])
@@ -64,7 +65,9 @@ async function onSubmit() {
   saving.value = true
   try {
     const page = await pagesApi.createPage(toCreatePayload(form))
-    router.replace({ name: 'page-detail', params: { pageId: page.pageId } })
+    // '기록하기'에서 왔으면 만든 페이지의 첫 기록 작성으로 바로 간다
+    const next = route.query.next === 'write' ? 'version-create' : 'page-detail'
+    router.replace({ name: next, params: { pageId: page.pageId } })
   } catch (error) {
     const { fieldErrors, message } = parseApiError(error, ['menuId', 'title', 'goal'])
     Object.assign(errors, fieldErrors)
