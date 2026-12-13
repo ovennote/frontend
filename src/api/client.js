@@ -1,0 +1,76 @@
+import axios from 'axios'
+
+import { tokenStorage } from './tokenStorage'
+
+export const REFRESH_URL = '/accounts/token/refresh/'
+
+// 개발 중에는 vite proxy(/api → Django 8000)를 타므로 상대경로로 충분하다
+const baseURL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1'
+
+const client = axios.create({
+  baseURL,
+  headers: { 'Content-Type': 'application/json' },
+})
+
+// refresh 토큰까지 만료됐을 때 호출할 콜백 (main.js에서 스토어 정리 + 로그인 이동을 등록)
+let onAuthFailure = () => {}
+export function setAuthFailureHandler(handler) {
+  onAuthFailure = handler
+}
+
+client.interceptors.request.use((config) => {
+  const access = tokenStorage.getAccess()
+  if (access && !config.headers.Authorization) {
+    config.headers.Authorization = `Bearer ${access}`
+  }
+  return config
+})
+
+// 여러 요청이 동시에 401을 받아도 재발급은 한 번만 하도록 진행 중인 Promise를 공유한다
+let refreshPromise = null
+
+async function refreshAccessToken() {
+  const refreshToken = tokenStorage.getRefresh()
+  if (!refreshToken) throw new Error('NO_REFRESH_TOKEN')
+
+  // 인터셉터를 다시 타지 않도록 기본 axios로 직접 호출
+  const { data } = await axios.post(
+    `${baseURL}${REFRESH_URL}`,
+    { refreshToken },
+    { headers: { 'Content-Type': 'application/json' } },
+  )
+  tokenStorage.setAccess(data.accessToken)
+  return data.accessToken
+}
+
+client.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const original = error.config
+    const status = error.response?.status
+
+    if (status !== 401 || !original || original._retry || original.url === REFRESH_URL) {
+      return Promise.reject(error)
+    }
+    // 토큰 없이 보낸 요청(로그인 실패 등)의 401은 재발급 대상이 아니다
+    if (!tokenStorage.getRefresh()) {
+      return Promise.reject(error)
+    }
+
+    original._retry = true
+    try {
+      refreshPromise ??= refreshAccessToken().finally(() => {
+        refreshPromise = null
+      })
+      const access = await refreshPromise
+      original.headers.Authorization = `Bearer ${access}`
+      return client(original)
+    } catch (refreshError) {
+      tokenStorage.clear()
+      onAuthFailure()
+      return Promise.reject(refreshError)
+    }
+  },
+)
+
+export default client
