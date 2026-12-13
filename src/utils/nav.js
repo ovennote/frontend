@@ -10,8 +10,8 @@ export const NAV_ITEMS = [
   { key: 'book', label: '레시피북', to: { name: 'recipe-book' } },
 ]
 
-// GNB의 '기록하기'. 버전 작성 화면(OVENOTE-72) 전까지는 새 베이킹 페이지 만들기로 보낸다
-export const WRITE_ITEM = { key: 'write', label: '기록하기', to: { name: 'page-create' } }
+// GNB의 '기록하기': 어느 베이킹 페이지에 기록할지 고른 뒤 버전 작성(OVENOTE-72)으로
+export const WRITE_ITEM = { key: 'write', label: '기록하기', to: { name: 'write' } }
 
 // 모바일 하단 탭바. Figma 탭바는 항목 정보가 없어 GNB 메뉴·아이콘 세트(Home·Compass·Edit·Layers·User)로 구성 (확인 필요)
 export const TAB_ITEMS = [

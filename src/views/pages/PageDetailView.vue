@@ -1,5 +1,5 @@
 <!-- 베이킹 페이지 상세 + 관리(수정·삭제). Figma: v2 · series / 나의 초코칩 쿠키 연구 (1440 · 390)
-     버전 기록·비교는 OVENOTE-72·비교 화면에서 연결한다. 지금은 버튼 자리만 둔다. -->
+     버전 기록은 OVENOTE-72에서 연결. 버전 비교는 비교 화면이 생기면 연결한다. -->
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -214,8 +214,10 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
             <p class="side__headline">첫 번째 버전을 남겨 볼까요?</p>
             <p class="side__text">재료와 굽기, 결과를 기록하면 다음에 바꿔 볼 점을 함께 찾아요.</p>
           </template>
-          <!-- 버전 작성(OVENOTE-72)·비교 화면이 생기면 연결 -->
-          <PillButton disabled title="버전 기록 화면 준비 중">새 버전 기록하기</PillButton>
+          <PillButton @click="router.push({ name: 'version-create', params: { pageId: page.pageId } })">
+            새 버전 기록하기
+          </PillButton>
+          <!-- 비교 화면이 생기면 연결 -->
           <PillButton variant="surface" :arrow="false" disabled title="버전이 2개 이상일 때 비교할 수 있어요">
             버전 나란히 비교
           </PillButton>
@@ -227,12 +229,24 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
         <p v-if="!page.versions.length" class="versions__empty">아직 기록한 버전이 없어요.</p>
         <ul v-else class="versions__list">
           <!-- 최신 버전이 위로 -->
-          <li v-for="v in [...page.versions].reverse()" :key="v.versionId" class="version">
-            <TagPill>ver.{{ v.versionNo }}</TagPill>
-            <p class="version__meta">
-              <template v-if="v.rating">별점 {{ v.rating }}점 · </template>{{ v.isPublic ? '공개' : '비공개' }} ·
-              {{ formatDate(v.createdAt) }}
-            </p>
+          <li v-for="v in [...page.versions].reverse()" :key="v.versionId">
+            <RouterLink class="version" :to="{ name: 'version-detail', params: { versionId: v.versionId } }">
+              <span class="version__thumb">
+                <img v-if="v.thumbnailUrl" :src="v.thumbnailUrl" alt="" />
+                <span v-else aria-hidden="true">ver.{{ v.versionNo }}</span>
+              </span>
+              <span class="version__body">
+                <span class="version__tags">
+                  <TagPill>ver.{{ v.versionNo }}</TagPill>
+                  <TagPill v-if="v.rating === 5" tone="butter">극복</TagPill>
+                </span>
+                <span v-if="v.goal" class="version__goal">{{ v.goal }}</span>
+                <span class="version__meta">
+                  <template v-if="v.rating">별점 {{ v.rating }}점 · </template>{{ v.isPublic ? '공개' : '비공개' }} ·
+                  {{ formatDate(v.createdAt) }}
+                </span>
+              </span>
+            </RouterLink>
           </li>
         </ul>
       </section>
@@ -330,6 +344,10 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
   color: var(--color-muted);
 }
 
+.version__meta {
+  font-size: var(--text-small);
+}
+
 .saved {
   color: var(--color-primary);
   font-weight: 700;
@@ -385,13 +403,64 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
 
 .version {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-12);
-  padding: var(--space-24);
+  align-items: center;
+  gap: var(--space-16);
+  padding: var(--space-16);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-20);
   background: var(--color-surface);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s;
+}
+
+.version:hover {
+  border-color: var(--color-primary);
+}
+
+.version:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.version__thumb {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 96px;
+  height: 80px;
+  overflow: hidden;
+  border-radius: var(--radius-12);
+  background: var(--color-peach);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 20px;
+  color: var(--color-primary);
+}
+
+.version__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.version__body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.version__tags {
+  display: flex;
+  gap: 6px;
+}
+
+.version__goal {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .missing {

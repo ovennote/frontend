@@ -1,0 +1,701 @@
+<!-- 버전(베이킹 기록) 상세. Figma: v2 · record / 초코칩 쿠키 ver.3 (분석 완료) · v2 · request / 기록 저장 · 분석 전
+     (1440 · 768 · 390). 로그인 없이도 열린다(비공개는 본인만, 서버가 404).
+     AI 분석 요청·결과(OVENOTE AI 분석)와 하트·댓글은 해당 기능에서 붙인다. 지금은 '분석 전' 상태만 보여 준다. -->
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+
+import cookieNoResults from '@/assets/images/characters/cookie/no-results.png'
+import cookieSaved from '@/assets/images/characters/cookie/saved.png'
+import LineIcon from '@/components/common/LineIcon.vue'
+import PageHeading from '@/components/common/PageHeading.vue'
+import PillButton from '@/components/common/PillButton.vue'
+import TagPill from '@/components/common/TagPill.vue'
+import { versionsApi } from '@/api/versions'
+import { parseApiError } from '@/utils/apiErrors'
+import { formatDate } from '@/utils/bakingPage'
+import { formatAmount, formatBake, formatEnvironment, formatRest } from '@/utils/version'
+
+const route = useRoute()
+const router = useRouter()
+
+const version = ref(null)
+const loading = ref(true)
+const notFound = ref(false)
+const loadError = ref('')
+const mainIndex = ref(0)
+
+const SAVED_MESSAGES = { created: '기록을 저장했어요.', updated: '고친 내용을 저장했어요.' }
+const savedMessage = ref('')
+
+async function load(versionId) {
+  loading.value = true
+  notFound.value = false
+  loadError.value = ''
+  mainIndex.value = 0
+  actionError.value = ''
+  try {
+    version.value = await versionsApi.getVersion(versionId)
+  } catch (error) {
+    version.value = null
+    if (error?.response?.status === 404) notFound.value = true
+    else loadError.value = '기록을 불러오지 못했어요. 잠시 후 새로고침해 주세요.'
+  } finally {
+    loading.value = false
+  }
+}
+
+const isMine = computed(() => Boolean(version.value?.isMine))
+const crumbs = computed(() => {
+  const v = version.value
+  if (!v) return []
+  const pageCrumb = { label: v.pageTitle, to: { name: 'page-detail', params: { pageId: v.pageId } } }
+  const parent = isMine.value
+    ? { label: '나의 연구실', to: { name: 'lab' } }
+    : { label: `${v.author.nickname}님의 연구` }
+  return [parent, pageCrumb, { label: `ver.${v.versionNo}` }]
+})
+const mainImage = computed(() => version.value?.images[mainIndex.value] ?? null)
+const bakeText = computed(() => {
+  const v = version.value
+  return [formatBake(v.bake), formatRest(v.bake)].filter(Boolean).join(' · ')
+})
+const envText = computed(() => formatEnvironment(version.value?.environment))
+
+// ---- 공개 범위 전환
+const toggling = ref(false)
+const actionError = ref('')
+
+async function onToggleVisibility() {
+  const next = !version.value.isPublic
+  const message = next
+    ? '이 기록을 공개할까요? 다른 베이커도 볼 수 있어요.'
+    : '이 기록을 비공개로 바꿀까요? 나만 볼 수 있어요.'
+  if (!window.confirm(message)) return
+  toggling.value = true
+  actionError.value = ''
+  try {
+    version.value.isPublic = await versionsApi.setVisibility(version.value.versionId, next)
+  } catch (error) {
+    actionError.value = parseApiError(error).message
+  } finally {
+    toggling.value = false
+  }
+}
+
+// ---- 삭제
+const deleting = ref(false)
+
+async function onDelete() {
+  if (!window.confirm(`ver.${version.value.versionNo} 기록을 지울까요? 사진도 함께 지워지고 되돌릴 수 없어요.`)) return
+  deleting.value = true
+  actionError.value = ''
+  try {
+    await versionsApi.deleteVersion(version.value.versionId)
+    router.replace({ name: 'page-detail', params: { pageId: version.value.pageId } })
+  } catch (error) {
+    actionError.value = parseApiError(error).message
+    deleting.value = false
+  }
+}
+
+function onWriteNext() {
+  router.push({ name: 'version-create', params: { pageId: version.value.pageId } })
+}
+
+watch(
+  () => route.params.versionId,
+  (id) => {
+    if (!id) return
+    // 저장 직후에만 한 번 안내하고, 주소에서는 지워 새로고침 때 다시 뜨지 않게 한다
+    savedMessage.value = SAVED_MESSAGES[route.query.saved] ?? ''
+    if (route.query.saved) router.replace({ query: {} })
+    load(id)
+  },
+  { immediate: true },
+)
+</script>
+
+<template>
+  <main class="page">
+    <p v-if="loading" class="status" role="status">불러오는 중이에요…</p>
+
+    <div v-else-if="notFound" class="missing">
+      <img class="missing__character" :src="cookieNoResults" alt="" />
+      <h1 class="missing__title">기록을 찾을 수 없어요</h1>
+      <p class="missing__lead">지워졌거나 비공개로 바뀐 기록이에요.</p>
+      <RouterLink class="missing__link" :to="{ name: 'lab' }">나의 연구실로 가기</RouterLink>
+    </div>
+
+    <p v-else-if="loadError" class="error" role="alert">{{ loadError }}</p>
+
+    <template v-else-if="version">
+      <div class="header">
+        <PageHeading :crumbs="crumbs" :title="version.pageTitle" />
+        <div class="header__tags">
+          <TagPill tone="butter">ver.{{ version.versionNo }}</TagPill>
+          <TagPill>{{ version.menu.name }}</TagPill>
+        </div>
+        <div v-if="isMine" class="header__actions">
+          <RouterLink
+            class="icon-link"
+            :to="{ name: 'version-edit', params: { versionId: version.versionId } }"
+            aria-label="이 기록 고치기"
+            title="이 기록 고치기"
+          >
+            <LineIcon name="edit" :size="22" />
+          </RouterLink>
+          <PillButton @click="onWriteNext">다음 기록 남기기</PillButton>
+        </div>
+      </div>
+
+      <p v-if="savedMessage" class="saved" role="status">{{ savedMessage }}</p>
+
+      <div class="columns">
+        <!-- Figma: Gallery (큰 사진 + 작은 사진) -->
+        <section class="gallery" aria-label="완성 사진">
+          <div class="gallery__main">
+            <img v-if="mainImage" :src="mainImage.url" :alt="`ver.${version.versionNo} 완성 사진 ${mainIndex + 1}`" />
+            <span v-else class="gallery__empty">
+              <span class="gallery__menu" aria-hidden="true">{{ version.menu.name }}</span>
+              사진 없이 남긴 기록이에요
+            </span>
+          </div>
+          <ul v-if="version.images.length > 1" class="gallery__thumbs">
+            <li v-for="(img, i) in version.images" :key="img.imageId">
+              <button
+                type="button"
+                class="gallery__thumb"
+                :class="{ 'gallery__thumb--on': i === mainIndex }"
+                :aria-label="`사진 ${i + 1} 크게 보기`"
+                :aria-pressed="i === mainIndex"
+                @click="mainIndex = i"
+              >
+                <img :src="img.url" alt="" />
+              </button>
+            </li>
+          </ul>
+        </section>
+
+        <!-- Figma: Record info -->
+        <section class="info" aria-label="기록 내용">
+          <h2 class="info__headline">{{ version.goal || `ver.${version.versionNo} 기록` }}</h2>
+          <p class="info__meta">
+            {{ formatDate(version.createdAt) }} · {{ version.isPublic ? '공개' : '비공개' }}
+            <template v-if="!isMine"> · {{ version.author.nickname }}</template>
+          </p>
+
+          <dl class="kv">
+            <div class="kv__row">
+              <dt><TagPill tone="sage">증상</TagPill></dt>
+              <dd class="kv__chips">
+                <TagPill v-for="s in version.symptoms" :key="s.symptomId">{{ s.name }}</TagPill>
+              </dd>
+            </div>
+            <div v-if="version.rating" class="kv__row">
+              <dt><TagPill tone="sage">별점</TagPill></dt>
+              <dd class="stars" :aria-label="`5점 중 ${version.rating}점`">
+                <LineIcon v-for="n in 5" :key="n" name="star" :size="20" :class="{ 'star--on': n <= version.rating }" />
+                <span v-if="version.rating === 5" class="stars__badge">극복!</span>
+              </dd>
+            </div>
+          </dl>
+
+          <p class="memo">{{ version.symptomText }}</p>
+          <p v-if="version.additionalInfo" class="memo memo--extra">
+            <strong>추가 정보</strong> {{ version.additionalInfo }}
+          </p>
+
+          <!-- Figma: Accordion / 재료와 과정 (closed) · 굽기와 환경 (open) -->
+          <details class="accordion">
+            <summary>
+              <LineIcon name="package" :size="22" /> 재료와 과정
+              <LineIcon class="accordion__chevron" name="chevron-down" :size="20" />
+            </summary>
+            <div class="accordion__body">
+              <p v-if="!version.ingredients.length && !version.steps.length" class="muted">적은 재료와 과정이 없어요.</p>
+              <ul v-if="version.ingredients.length" class="ingredients">
+                <li v-for="(item, i) in version.ingredients" :key="i">
+                  <span>{{ item.name }}</span><span>{{ formatAmount(item) }}</span>
+                </li>
+              </ul>
+              <ol v-if="version.steps.length" class="steps">
+                <li v-for="(s, i) in version.steps" :key="i">{{ s }}</li>
+              </ol>
+            </div>
+          </details>
+          <details class="accordion" open>
+            <summary>
+              <LineIcon name="oven" :size="22" /> 굽기와 환경
+              <LineIcon class="accordion__chevron" name="chevron-down" :size="20" />
+            </summary>
+            <div class="accordion__body accordion__body--row">
+              <span class="env"><LineIcon name="thermometer" :size="22" /> {{ bakeText }}</span>
+              <span v-if="envText" class="env">
+                <LineIcon name="droplet" :size="22" /> {{ envText }}
+                <template v-if="version.environment.source === 'KMA'"> (기상청)</template>
+              </span>
+            </div>
+          </details>
+
+          <div v-if="isMine" class="owner-actions">
+            <button type="button" class="text-button" :disabled="toggling" @click="onToggleVisibility">
+              <LineIcon :name="version.isPublic ? 'lock' : 'globe'" :size="18" />
+              {{ version.isPublic ? '비공개로 바꾸기' : '공개하기' }}
+            </button>
+            <button type="button" class="text-button" :disabled="deleting" @click="onDelete">
+              <LineIcon name="trash" :size="18" /> 기록 지우기
+            </button>
+          </div>
+          <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
+        </section>
+      </div>
+
+      <!-- Figma: AI와 함께 돌아보기 — 분석 전 상태(v2 · request). 분석 기능이 생기면 요청 버튼·결과를 연결 -->
+      <section v-if="isMine" class="ai" aria-labelledby="ai-title">
+        <img class="ai__character" :src="cookieSaved" alt="" />
+        <div class="ai__text">
+          <h2 id="ai-title" class="ai__title">AI와 함께 돌아보기</h2>
+          <p>지금 남긴 기록을 바탕으로 다음 시도의 힌트를 받아보세요.</p>
+          <p class="muted">버튼을 누르면 AI 분석을 시작해요. 분석 결과는 이 기록에 저장돼요.</p>
+          <PillButton disabled title="AI 분석 기능 준비 중">AI 분석 요청하기</PillButton>
+          <p class="muted">AI 분석은 곧 열려요.</p>
+        </div>
+      </section>
+    </template>
+  </main>
+</template>
+
+<style scoped>
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+  max-width: calc(var(--content-max) + var(--gutter) * 2);
+  margin: 0 auto;
+  padding: 32px var(--gutter) 48px;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+
+.header__tags {
+  display: flex;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+
+.header__actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.icon-link {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--color-line);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+
+.icon-link:focus-visible,
+.text-button:focus-visible,
+.gallery__thumb:focus-visible,
+.accordion summary:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.saved {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: var(--radius-12);
+  background: var(--color-sage);
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+/* Figma Columns: Gallery 600 · Record info 560, 간격 40 */
+.columns {
+  display: grid;
+  grid-template-columns: 600fr 560fr;
+  gap: 40px;
+  align-items: start;
+}
+
+.gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.gallery__main {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 600 / 330;
+  overflow: hidden;
+  border-radius: var(--radius-20);
+  background: var(--color-peach);
+}
+
+.gallery__main img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gallery__empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-muted);
+}
+
+.gallery__menu {
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 700;
+  color: var(--color-primary);
+}
+
+.gallery__thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gallery__thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 294 / 130;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: var(--radius-12);
+  background: var(--color-peach);
+  cursor: pointer;
+}
+
+.gallery__thumb--on {
+  border-color: var(--color-primary);
+}
+
+.gallery__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.info {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.info__headline {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 38px;
+  line-height: 1.25;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.info__meta,
+.muted {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-body);
+}
+
+.kv {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}
+
+.kv__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.kv__row dt {
+  flex: none;
+}
+
+.kv__row dd {
+  margin: 0;
+}
+
+.kv__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.stars {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 34px;
+  color: var(--color-line);
+}
+
+.star--on {
+  color: var(--color-primary);
+}
+
+.star--on :deep(path) {
+  fill: var(--color-butter);
+}
+
+.stars__badge {
+  margin-left: 8px;
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.memo {
+  margin: 0;
+  padding: 4px 0 4px 17px;
+  border-left: 3px solid var(--color-butter);
+  font-size: 16px;
+  line-height: var(--leading-body);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.memo--extra {
+  border-left-color: var(--color-sage);
+  font-size: var(--text-body);
+}
+
+.accordion {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-20);
+  background: var(--color-surface);
+}
+
+.accordion summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  padding: 0 21px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+  border-radius: var(--radius-20);
+}
+
+.accordion summary::-webkit-details-marker {
+  display: none;
+}
+
+.accordion__chevron {
+  margin-left: auto;
+  transition: transform 0.15s;
+}
+
+.accordion[open] .accordion__chevron {
+  transform: rotate(180deg);
+}
+
+.accordion__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 21px 19px;
+}
+
+.accordion__body--row {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+
+.env {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ingredients {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ingredients li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 22px;
+  line-height: var(--leading-body);
+}
+
+.owner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch-min);
+  padding: 0 14px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: var(--text-label);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.text-button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.ai {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 26px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-20);
+  background: var(--color-sage);
+}
+
+.ai__character {
+  width: 110px;
+  height: auto;
+}
+
+.ai__text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.ai__text p {
+  margin: 0;
+}
+
+.ai__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 34px;
+  line-height: 1.3;
+}
+
+.status,
+.error {
+  margin: 0;
+  font-size: var(--text-body);
+}
+
+.error {
+  color: var(--color-red);
+}
+
+.missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 48px 0;
+  text-align: center;
+}
+
+.missing__character {
+  width: 140px;
+  height: auto;
+}
+
+.missing__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 36px;
+  line-height: 1.25;
+}
+
+.missing__lead {
+  margin: 0;
+}
+
+.missing__link {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+@media (max-width: 1199px) {
+  .columns {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+}
+
+@media (max-width: 767px) {
+  .header__actions {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .header__actions > :last-child {
+    flex: 1;
+  }
+
+  .info__headline {
+    font-size: 30px;
+  }
+
+  .ai {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 20px;
+  }
+
+  .ai__character {
+    width: 88px;
+  }
+
+  .ai__title {
+    font-size: 28px;
+  }
+}
+</style>
