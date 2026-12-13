@@ -86,4 +86,14 @@ describe('api client', () => {
     expect(refreshSpy).not.toHaveBeenCalled()
     expect(onFailure).not.toHaveBeenCalled()
   })
+
+  it('로그인 실패(401)는 저장된 refresh 토큰이 있어도 재발급하지 않는다', async () => {
+    tokenStorage.setTokens({ accessToken: 'stale', refreshToken: 'r' })
+
+    await expect(client.post('/accounts/login/', {})).rejects.toThrow()
+
+    expect(refreshSpy).not.toHaveBeenCalled()
+    expect(onFailure).not.toHaveBeenCalled()
+    expect(tokenStorage.getRefresh()).toBe('r')
+  })
 })
