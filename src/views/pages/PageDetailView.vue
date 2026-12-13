@@ -36,10 +36,13 @@ const notFound = ref(false)
 const loadError = ref('')
 
 const isOwner = computed(() => Boolean(page.value && auth.user && page.value.author.userId === auth.user.userId))
-const eyebrow = computed(() => {
-  if (!page.value) return '나의 연구실'
-  const where = isOwner.value ? '나의 연구실' : `${page.value.author.nickname}님의 연구`
-  return `${where}  ›  ${page.value.title}`
+// 내 페이지면 '나의 연구실'로 돌아가는 링크, 남의 페이지면 작성자 표시만 (프로필 화면은 OVENOTE-57 이후)
+const crumbs = computed(() => {
+  if (!page.value) return []
+  const parent = isOwner.value
+    ? { label: '나의 연구실', to: { name: 'lab' } }
+    : { label: `${page.value.author.nickname}님의 연구` }
+  return [parent, { label: page.value.title }]
 })
 
 async function load(pageId) {
@@ -143,7 +146,7 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
     <p v-else-if="loadError" class="error" role="alert">{{ loadError }}</p>
 
     <template v-else-if="page">
-      <PageHeading :eyebrow="eyebrow" :title="page.title" :lead="page.goal" />
+      <PageHeading :crumbs="crumbs" :title="page.title" :lead="page.goal" />
 
       <div class="columns">
         <!-- 페이지 개요 / 수정 폼 -->
