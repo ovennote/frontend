@@ -1,0 +1,54 @@
+// 버전 AI 분석 카드(OVENOTE-91) 화면 로직. API 명세 8-1
+
+export const MAX_ANSWER_LENGTH = 300
+
+// 이미 분석한 글이면 서버가 409와 함께 기존 결과를 준다 → 오류가 아니라 결과로 보여 준다
+export function existingAnalysisFrom(error) {
+  const data = error?.response?.data
+  if (error?.response?.status === 409 && data?.code === 'ANALYSIS_ALREADY_EXISTS' && data.analysis) {
+    return data.analysis
+  }
+  return null
+}
+
+const ERROR_MESSAGES = {
+  SYMPTOM_REQUIRED: '분석하려면 실패 증상 태그와 증상 설명을 먼저 적어 주세요.',
+  ANALYSIS_IN_PROGRESS: '분석하고 있어요. 잠시 뒤 새로고침해 주세요.',
+  LLM_ERROR: 'AI 분석에 실패했어요. 잠시 뒤 다시 시도해 주세요.',
+}
+
+export function analysisErrorMessage(error) {
+  const status = error?.response?.status
+  const data = error?.response?.data
+  if (data?.code && ERROR_MESSAGES[data.code]) return ERROR_MESSAGES[data.code]
+  if (status === 429) return '분석 요청이 너무 잦아요. 1분 뒤에 다시 시도해 주세요.'
+  if (Array.isArray(data?.answers)) return '답변은 300자 이내로 적어 주세요.'
+  if (data?.message) return data.message
+  return 'AI 분석에 실패했어요. 잠시 뒤 다시 시도해 주세요.'
+}
+
+// 화면 상태: idle(분석 전) · loading · question(되묻기) · result. 남의 글은 결과가 있을 때만 보인다
+export function panelState({ isMine, analysis, questions, loading }) {
+  if (loading) return 'loading'
+  if (isMine && questions?.length) return 'question'
+  if (analysis) return 'result'
+  return isMine ? 'idle' : 'hidden'
+}
+
+// 판단 근거: 기록에 남긴 증상 + 참고자료 제목 + 추정 안내
+export function evidenceLines(version, analysis) {
+  const lines = []
+  const symptoms = (version?.symptoms ?? []).map((s) => s.name).filter(Boolean)
+  if (symptoms.length) lines.push(`기록에 남긴 증상: ${symptoms.join(', ')}`)
+  for (const source of analysis?.sources ?? []) {
+    if (source?.title) lines.push(`참고자료: ${source.title}`)
+  }
+  if (analysis?.isGuess) lines.push('기록만으로는 원인을 좁히기 어려워 추정한 결과예요.')
+  return lines
+}
+
+// 답변 입력값 정리: 빈칸은 빼고, 하나도 없으면 null
+export function cleanAnswers(values) {
+  const answers = (values ?? []).map((v) => String(v ?? '').trim()).filter(Boolean)
+  return answers.length ? answers : null
+}
