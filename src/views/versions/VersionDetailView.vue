@@ -1,6 +1,6 @@
 <!-- 버전(베이킹 기록) 상세. Figma: v2 · record / 초코칩 쿠키 ver.3 (분석 완료) · v2 · request / 기록 저장 · 분석 전
      (1440 · 768 · 390). 로그인 없이도 열린다(비공개는 본인만, 서버가 404).
-     AI 분석 요청·결과는 AnalysisPanel(OVENOTE-91). 하트·댓글은 해당 기능에서 붙인다. -->
+     AI 분석 요청·결과는 AnalysisPanel(OVENOTE-91), 하트·댓글은 VersionConversation(OVENOTE-124). -->
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -11,6 +11,7 @@ import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
 import AnalysisPanel from '@/components/version/AnalysisPanel.vue'
+import VersionConversation from '@/components/version/VersionConversation.vue'
 import { versionsApi } from '@/api/versions'
 import { parseApiError } from '@/utils/apiErrors'
 import { formatDate } from '@/utils/bakingPage'
@@ -262,6 +263,9 @@ watch(
 
       <!-- Figma: AI와 함께 돌아보기 (분석 전 · 분석 중 · 분석 완료) -->
       <AnalysisPanel :version="version" @answered="onAnswered" @write-next="onWriteNext" />
+
+      <!-- Figma: v2 · recipe 'Baking conversation' (이 레시피로 나눈 이야기) -->
+      <VersionConversation :version="version" />
     </template>
   </main>
 </template>
