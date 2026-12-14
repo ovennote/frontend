@@ -1,0 +1,445 @@
+<!-- 기본 레시피 검색 (OVENOTE-144). API 명세 4-1 GET /recipes/?menuId&q
+     Figma에 이 화면이 없어 레시피 탐색(v2 · explore)의 검색창·메뉴 칩·카드 형식을 따랐다.
+     검색 상태는 주소(?menuId&q)에 남겨 뒤로 가기·새로고침에도 유지한다. -->
+<script setup>
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+
+import cookieNoResults from '@/assets/images/characters/cookie/no-results.png'
+import LineIcon from '@/components/common/LineIcon.vue'
+import PageHeading from '@/components/common/PageHeading.vue'
+import PillButton from '@/components/common/PillButton.vue'
+import TagPill from '@/components/common/TagPill.vue'
+import { pagesApi } from '@/api/pages'
+import { recipesApi } from '@/api/recipes'
+import {
+  RECIPE_PAGE_SIZE,
+  RECIPE_QUERY_MAX,
+  parseRecipeQuery,
+  recipeEmptyText,
+  recipeMeta,
+  recipeResultsTitle,
+  recipeSource,
+  toRecipeQuery,
+} from '@/utils/recipe'
+
+const route = useRoute()
+const router = useRouter()
+
+const menus = ref([])
+const state = computed(() => parseRecipeQuery(route.query))
+const searchText = ref(state.value.q)
+const menuName = computed(() => menus.value.find((m) => String(m.menuId) === state.value.menuId)?.name ?? '')
+
+const items = ref([])
+const total = ref(0)
+const page = ref(1)
+const loading = ref(true)
+const loadingMore = ref(false)
+const error = ref('')
+let request = 0 // 조건을 빠르게 바꿨을 때 마지막 요청만 반영
+
+const title = computed(() => recipeResultsTitle({ menuName: menuName.value, q: state.value.q }))
+
+async function load({ more = false } = {}) {
+  const current = ++request
+  const nextPage = more ? page.value + 1 : 1
+  if (more) loadingMore.value = true
+  else {
+    loading.value = true
+    error.value = ''
+  }
+  try {
+    const data = await recipesApi.list({ ...state.value, page: nextPage, size: RECIPE_PAGE_SIZE })
+    if (current !== request) return
+    items.value = more ? [...items.value, ...data.items] : data.items
+    total.value = data.total
+    page.value = nextPage
+  } catch {
+    if (current !== request) return
+    if (more) error.value = '레시피를 더 불러오지 못했어요. 다시 시도해 주세요.'
+    else {
+      items.value = []
+      error.value = '기본 레시피를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'
+    }
+  } finally {
+    if (current === request) {
+      loading.value = false
+      loadingMore.value = false
+    }
+  }
+}
+
+function update(changes) {
+  router.replace({ name: 'recipes', query: toRecipeQuery({ ...state.value, ...changes }) })
+}
+
+function onSearch() {
+  update({ q: searchText.value })
+}
+
+function clearSearch() {
+  searchText.value = ''
+  update({ q: '' })
+}
+
+watch(
+  () => route.query,
+  () => {
+    searchText.value = state.value.q
+    load()
+  },
+)
+
+onMounted(async () => {
+  load()
+  try {
+    menus.value = await pagesApi.listMenus()
+  } catch {
+    // 메뉴 칩 없이도 검색은 된다
+  }
+})
+</script>
+
+<template>
+  <main class="recipes">
+    <PageHeading
+      :crumbs="[{ label: '레시피 탐색', to: { name: 'explore' } }, { label: '기본 레시피' }]"
+      title="어떤 레시피로 시작할까요?"
+      lead="팀이 모은 기본 레시피를 살펴보고, 마음에 드는 레시피로 새 베이킹 페이지를 시작해요."
+    />
+
+    <form class="search" role="search" @submit.prevent="onSearch">
+      <LineIcon name="search" :size="22" />
+      <label class="visually-hidden" for="recipe-search">레시피 이름, 메뉴, 채널 검색</label>
+      <input
+        id="recipe-search"
+        v-model="searchText"
+        class="search__input"
+        type="search"
+        :maxlength="RECIPE_QUERY_MAX"
+        placeholder="레시피 이름, 메뉴, 채널 검색"
+        enterkeyhint="search"
+      />
+      <button v-if="state.q" class="search__clear" type="button" aria-label="검색어 지우기" @click="clearSearch">
+        <LineIcon name="close" :size="18" />
+      </button>
+    </form>
+
+    <div v-if="menus.length" class="menus" role="group" aria-label="메뉴">
+      <TagPill as="button" :pressed="!state.menuId" @click="update({ menuId: '' })">전체 메뉴</TagPill>
+      <TagPill
+        v-for="menu in menus"
+        :key="menu.menuId"
+        as="button"
+        :pressed="state.menuId === String(menu.menuId)"
+        @click="update({ menuId: menu.menuId })"
+      >
+        {{ menu.name }}
+      </TagPill>
+    </div>
+
+    <section class="results" aria-labelledby="recipe-results-title">
+      <header class="results__header">
+        <h2 id="recipe-results-title" class="results__title">{{ title }}</h2>
+        <span v-if="!loading && !error" class="results__count">{{ total }}개</span>
+      </header>
+
+      <p v-if="loading" class="status" role="status">불러오는 중이에요…</p>
+      <p v-else-if="error && !items.length" class="error" role="alert">{{ error }}</p>
+
+      <div v-else-if="!items.length" class="empty">
+        <img class="empty__character" :src="cookieNoResults" alt="" />
+        <p class="empty__title">{{ recipeEmptyText(state) }}</p>
+        <PillButton v-if="state.q || state.menuId" variant="surface" :arrow="false" @click="update({ menuId: '', q: '' })">
+          전체 레시피 보기
+        </PillButton>
+      </div>
+
+      <template v-else>
+        <ul class="cards">
+          <li v-for="recipe in items" :key="recipe.recipeId">
+            <article class="card">
+              <p class="card__tags">
+                <TagPill>{{ recipe.menuName || '기타' }}</TagPill>
+                <TagPill v-if="!recipe.verified" tone="butter">검수 전</TagPill>
+              </p>
+              <h3 class="card__title">
+                <RouterLink class="card__link" :to="{ name: 'recipe-detail', params: { recipeId: recipe.recipeId } }">
+                  {{ recipe.title }}
+                </RouterLink>
+              </h3>
+              <p v-if="recipeMeta(recipe)" class="card__meta">{{ recipeMeta(recipe) }}</p>
+              <hr class="card__rule" />
+              <p class="card__source">출처 · {{ recipeSource(recipe) }}</p>
+            </article>
+          </li>
+        </ul>
+
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <PillButton
+          v-if="items.length < total"
+          class="results__more"
+          variant="surface"
+          :arrow="false"
+          :loading="loadingMore"
+          @click="load({ more: true })"
+        >
+          더 보기
+        </PillButton>
+        <p v-else class="results__end">여기까지 {{ total }}개의 기본 레시피를 모두 살펴봤어요.</p>
+      </template>
+    </section>
+  </main>
+</template>
+
+<style scoped>
+.recipes {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: calc(var(--content-max) + var(--gutter) * 2);
+  margin: 0 auto;
+  padding: 32px var(--gutter) 48px;
+}
+
+/* 레시피 탐색(Figma Action / 검색)과 같은 검색창 */
+.search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 57px;
+  padding: 0 17px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-muted);
+}
+
+.search:focus-within {
+  border-color: var(--color-primary);
+}
+
+.search__input {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--touch-min);
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-body);
+  outline: none;
+}
+
+.search__input::placeholder {
+  color: var(--color-muted);
+}
+
+.search__input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search__clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-min);
+  height: var(--touch-min);
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.search__clear:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.menus {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+}
+
+.results__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.results__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.results__count,
+.results__end {
+  font-size: var(--text-label);
+  color: var(--color-muted);
+}
+
+.results__more {
+  align-self: center;
+}
+
+.results__end {
+  margin: 0;
+  text-align: center;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-24);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 100%;
+  padding: 20px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-20);
+  background: var(--color-surface);
+  transition: transform 0.15s;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+}
+
+.card:focus-within {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.card__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+
+.card__title {
+  margin: 0;
+  font-size: var(--text-h3);
+  font-weight: 700;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* 카드 전체를 눌러도 상세가 열리게 */
+.card__link {
+  color: inherit;
+  text-decoration: none;
+  outline: none;
+}
+
+.card__link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.card__meta,
+.card__source {
+  margin: 0;
+  font-size: var(--text-label);
+  line-height: var(--leading-body);
+}
+
+.card__source {
+  color: var(--color-muted);
+}
+
+.card__rule {
+  width: 100%;
+  margin: auto 0 0;
+  border: 0;
+  border-top: 1px solid var(--color-line);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 16px;
+  text-align: center;
+}
+
+.empty__character {
+  width: 96px;
+  height: auto;
+}
+
+.empty__title,
+.status,
+.error {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.empty__title {
+  font-weight: 700;
+}
+
+.error {
+  color: var(--color-red);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 1199px) {
+  .cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .recipes {
+    padding-top: 24px;
+  }
+
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 모바일: 메뉴 칩은 한 줄 가로 스크롤 (레시피 탐색과 같음) */
+  .menus {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: 0 calc(var(--gutter) * -1);
+    padding: 0 var(--gutter) 4px;
+    scrollbar-width: none;
+  }
+
+  .menus > * {
+    flex: none;
+  }
+}
+</style>

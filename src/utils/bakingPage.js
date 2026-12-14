@@ -49,8 +49,11 @@ export function validatePageForm(form) {
   }
 }
 
+// recipeId: '시작할 레시피'를 골랐으면 baseRecipeId로 함께 보낸다 (OVENOTE-143)
 export function toCreatePayload(form) {
-  return { menuId: Number(form.menuId), title: form.title.trim(), goal: form.goal.trim() }
+  const body = { menuId: Number(form.menuId), title: form.title.trim(), goal: form.goal.trim() }
+  if (form.recipeId) body.baseRecipeId = Number(form.recipeId)
+  return body
 }
 
 // 수정 폼: 서버 값과 달라진 항목만 보낸다

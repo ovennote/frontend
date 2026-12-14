@@ -48,6 +48,16 @@ describe('bakingPage utils', () => {
     })
   })
 
+  it('생성 요청 본문: 시작할 레시피를 골랐으면 baseRecipeId(숫자)', () => {
+    expect(toCreatePayload({ menuId: '3', title: '도전기', goal: '', recipeId: '17' })).toEqual({
+      menuId: 3,
+      title: '도전기',
+      goal: '',
+      baseRecipeId: 17,
+    })
+    expect(toCreatePayload({ menuId: '3', title: '도전기', goal: '', recipeId: '' })).not.toHaveProperty('baseRecipeId')
+  })
+
   it('수정: 바뀐 항목만', () => {
     const page = { title: '도전기', goal: '', status: 'ing' }
     expect(pageChanges(page, { title: '도전기 ', goal: '', status: 'ing' })).toEqual({})

@@ -242,6 +242,11 @@ onMounted(async () => {
       </button>
     </form>
 
+    <p class="recipes-link">
+      처음부터 굽고 싶다면
+      <RouterLink :to="{ name: 'recipes' }">기본 레시피 둘러보기</RouterLink>
+    </p>
+
     <section class="controls" aria-label="피드 필터">
       <div class="controls__row" role="group" aria-label="보기 범위">
         <TagPill
@@ -488,6 +493,19 @@ onMounted(async () => {
   background: none;
   color: var(--color-muted);
   cursor: pointer;
+}
+
+.recipes-link {
+  margin: -8px 0 0;
+  font-size: var(--text-label);
+  color: var(--color-muted);
+}
+
+.recipes-link a {
+  margin-left: 4px;
+  font-weight: 700;
+  color: var(--color-primary);
+  text-underline-offset: 3px;
 }
 
 .controls {

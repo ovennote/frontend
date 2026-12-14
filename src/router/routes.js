@@ -108,6 +108,19 @@ export const routes = [
     component: () => import('@/views/explore/ExploreView.vue'),
     meta: { nav: 'explore', title: '레시피 탐색' },
   },
+  {
+    // 기본 레시피 검색(?menuId&q) · 상세. Figma에 화면이 없어 탐색·공개 레시피 형식을 따름 (OVENOTE-144)
+    path: '/recipes',
+    name: 'recipes',
+    component: () => import('@/views/recipes/RecipeSearchView.vue'),
+    meta: { nav: 'explore', title: '기본 레시피' },
+  },
+  {
+    path: '/recipes/:recipeId(\\d+)',
+    name: 'recipe-detail',
+    component: () => import('@/views/recipes/RecipeDetailView.vue'),
+    meta: { nav: 'explore', title: '기본 레시피' },
+  },
 
   // ---- 아직 화면이 없는 메뉴: 메뉴가 끊기지 않도록 '준비 중' 화면을 연결해 둔다. 화면을 만들면 교체
   {

@@ -1,6 +1,8 @@
 <!-- 새로운 베이킹 페이지 만들기. Figma: v2 · newseries / 새로운 베이킹 페이지 (1440 · 390)
      항목은 docs(API 명세 5장·ERD 7) 기준: 메뉴 · 제목 · 목표. 카테고리는 메뉴에 딸려 있어 따로 받지 않는다.
      시작할 레시피: 메뉴의 기본 레시피(API 명세 4-1)를 고르면 ver.1 작성 화면에 재료·과정·굽기를 채워 준다.
+     레시피 상세의 '이 레시피로 시작'(?recipeId=)으로 오면 그 레시피와 메뉴를 미리 골라 둔다 (OVENOTE-144).
+     고른 레시피는 페이지의 baseRecipeId로 저장된다 (OVENOTE-143).
      대표 사진(사진 업로드 API, OVENOTE-71)은 해당 기능이 생기면 붙인다. -->
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
@@ -22,7 +24,7 @@ import {
   toCreatePayload,
   validatePageForm,
 } from '@/utils/bakingPage'
-import { recipeFieldHint, recipeMeta, recipeOptions, recipeSource } from '@/utils/recipe'
+import { recipeFieldHint, recipeMeta, recipeOptions, recipeSource, withPresetRecipe } from '@/utils/recipe'
 import { hasErrors } from '@/utils/validators'
 
 const route = useRoute()
@@ -46,19 +48,25 @@ const recipesLoading = ref(false)
 const recipesFailed = ref(false)
 let recipeRequest = 0 // 메뉴를 빠르게 바꿨을 때 마지막 요청만 반영
 
-const recipeChoices = computed(() => recipeOptions(recipes.value))
-const selectedRecipe = computed(() => recipes.value.find((r) => String(r.recipeId) === form.recipeId))
+// 레시피 상세에서 고르고 온 레시피. 메뉴가 없는 레시피(TheMealDB 일부)는 어느 메뉴에서도 고를 수 있게 목록에 더한다
+const presetRecipe = ref(null)
+let pendingRecipeId = '' // 메뉴의 레시피 목록이 오면 고를 레시피
+
+const pickable = computed(() => withPresetRecipe(recipes.value, presetRecipe.value))
+const recipeChoices = computed(() => recipeOptions(pickable.value))
+const selectedRecipe = computed(() => pickable.value.find((r) => String(r.recipeId) === form.recipeId))
 const recipeHint = computed(() =>
   recipeFieldHint({
     menuId: form.menuId,
     loading: recipesLoading.value,
     failed: recipesFailed.value,
-    count: recipes.value.length,
+    count: pickable.value.length,
   }),
 )
 
 async function loadRecipes(menuId) {
   const request = ++recipeRequest
+  const want = pendingRecipeId || form.recipeId // 메뉴를 바꿔도 메뉴 없는 레시피는 그대로 둔다
   form.recipeId = ''
   recipes.value = []
   recipesFailed.value = false
@@ -70,7 +78,27 @@ async function loadRecipes(menuId) {
   } catch {
     if (request === recipeRequest) recipesFailed.value = true
   } finally {
-    if (request === recipeRequest) recipesLoading.value = false
+    if (request === recipeRequest) {
+      recipesLoading.value = false
+      if (want && pickable.value.some((r) => String(r.recipeId) === want)) {
+        form.recipeId = want
+        pendingRecipeId = ''
+      }
+    }
+  }
+}
+
+async function loadPresetRecipe(recipeId) {
+  if (!/^\d+$/.test(String(recipeId ?? ''))) return
+  try {
+    const recipe = await recipesApi.get(recipeId)
+    presetRecipe.value = recipe
+    pendingRecipeId = String(recipe.recipeId)
+    if (recipe.menuId && menus.value.some((m) => m.menuId === recipe.menuId)) {
+      form.menuId = String(recipe.menuId) // → 메뉴 레시피 목록을 불러온 뒤 이 레시피를 고른다
+    }
+  } catch {
+    // 못 불러오면 평소처럼 직접 고른다
   }
 }
 
@@ -97,6 +125,7 @@ onMounted(async () => {
   } finally {
     loading.value = false
   }
+  if (!loadError.value && route.query.recipeId) await loadPresetRecipe(route.query.recipeId)
 })
 
 async function onSubmit() {
@@ -176,9 +205,15 @@ function onCancel() {
           as="select"
           label="시작할 레시피"
           :options="recipeChoices"
-          :disabled="!form.menuId || recipesLoading || !recipes.length"
+          :disabled="!form.menuId || recipesLoading || !pickable.length"
           :hint="recipeHint"
         />
+        <p v-if="presetRecipe && !form.menuId" class="recipe-note" role="status">
+          ‘{{ presetRecipe.title }}’로 시작하려면 먼저 메뉴를 골라 주세요.
+        </p>
+        <RouterLink class="recipe-browse" :to="{ name: 'recipes', query: form.menuId ? { menuId: form.menuId } : {} }">
+          기본 레시피 자세히 둘러보기
+        </RouterLink>
         <div v-if="selectedRecipe" class="recipe-preview" aria-live="polite">
           <p class="recipe-preview__title">{{ selectedRecipe.title }}</p>
           <p v-if="recipeMeta(selectedRecipe)" class="recipe-preview__meta">{{ recipeMeta(selectedRecipe) }}</p>
@@ -254,6 +289,21 @@ function onCancel() {
 
 .recipe-preview__source {
   color: var(--color-muted);
+}
+
+.recipe-note {
+  margin: calc(var(--space-12) * -1) 0 0;
+  font-size: var(--text-small);
+  color: var(--color-primary);
+}
+
+.recipe-browse {
+  align-self: flex-start;
+  margin-top: calc(var(--space-12) * -1);
+  font-size: var(--text-small);
+  font-weight: 700;
+  color: var(--color-primary);
+  text-underline-offset: 3px;
 }
 
 .actions {
