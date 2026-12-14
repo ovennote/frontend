@@ -7,11 +7,13 @@ import { useRoute, useRouter } from 'vue-router'
 import mongsilRetry from '@/assets/images/characters/mongsil/retry.png'
 import cookieNoResults from '@/assets/images/characters/cookie/no-results.png'
 import BaseField from '@/components/common/BaseField.vue'
+import LineIcon from '@/components/common/LineIcon.vue'
 import NoteCard from '@/components/common/NoteCard.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
 import { pagesApi } from '@/api/pages'
+import { recipeBookApi } from '@/api/recipeBook'
 import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
 import {
@@ -24,6 +26,7 @@ import {
   validateGoal,
   validateTitle,
 } from '@/utils/bakingPage'
+import { bookmarkButton } from '@/utils/recipeBook'
 import { hasErrors } from '@/utils/validators'
 
 const route = useRoute()
@@ -50,6 +53,7 @@ async function load(pageId) {
   notFound.value = false
   loadError.value = ''
   editing.value = false
+  bookmarkError.value = ''
   try {
     page.value = await pagesApi.getPage(pageId)
   } catch (error) {
@@ -128,6 +132,31 @@ async function onDelete() {
   }
 }
 
+// ---- 북마크 (남의 페이지만, OVENOTE-137). Figma: v2 · recipe 'Action / 북마크에 저장'
+const bookmarking = ref(false)
+const bookmarkError = ref('')
+const bookmarkText = computed(() => bookmarkButton(page.value?.isBookmarked))
+
+async function toggleBookmark() {
+  if (!auth.isLoggedIn) {
+    router.push({ name: 'login', query: { redirect: route.fullPath } })
+    return
+  }
+  bookmarking.value = true
+  bookmarkError.value = ''
+  try {
+    const pageId = page.value.pageId
+    const state = page.value.isBookmarked
+      ? await recipeBookApi.unbookmark(pageId)
+      : await recipeBookApi.bookmark(pageId)
+    page.value = { ...page.value, ...state }
+  } catch (error) {
+    bookmarkError.value = parseApiError(error).message || '북마크를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.'
+  } finally {
+    bookmarking.value = false
+  }
+}
+
 // 다른 페이지로 바로 이동해도(같은 컴포넌트 재사용) 다시 불러온다. 위의 상태를 모두 선언한 뒤에 실행
 watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
 </script>
@@ -202,6 +231,23 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
             <PillButton variant="surface" :arrow="false" :loading="deleting" @click="onDelete">페이지 삭제</PillButton>
           </div>
           <p v-if="deleteError" class="error" role="alert">{{ deleteError }}</p>
+          <div v-if="!isOwner" class="actions bookmark">
+            <PillButton
+              :variant="page.isBookmarked ? 'butter' : 'surface'"
+              :arrow="false"
+              :loading="bookmarking"
+              :aria-pressed="page.isBookmarked"
+              :aria-label="bookmarkText.ariaLabel"
+              @click="toggleBookmark"
+            >
+              <span class="bookmark__label">
+                <LineIcon name="bookmark" :size="20" />
+                {{ bookmarkText.label }}
+              </span>
+            </PillButton>
+            <span v-if="page.bookmarkCount" class="bookmark__count">{{ page.bookmarkCount }}명이 저장했어요</span>
+          </div>
+          <p v-if="bookmarkError" class="error" role="alert">{{ bookmarkError }}</p>
         </section>
 
         <NoteCard v-if="isOwner" class="columns__side" title="다음 한 번의 변화">
@@ -346,6 +392,21 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
 
 .version__meta {
   font-size: var(--text-small);
+}
+
+.bookmark {
+  align-items: center;
+}
+
+.bookmark__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bookmark__count {
+  font-size: var(--text-label);
+  color: var(--color-muted);
 }
 
 .saved {
