@@ -1,6 +1,7 @@
 <!-- 새로운 베이킹 페이지 만들기. Figma: v2 · newseries / 새로운 베이킹 페이지 (1440 · 390)
      항목은 docs(API 명세 5장·ERD 7) 기준: 메뉴 · 제목 · 목표. 카테고리는 메뉴에 딸려 있어 따로 받지 않는다.
-     대표 사진(사진 업로드 API, OVENOTE-71)·시작할 레시피(Recipe)는 해당 기능이 생기면 붙인다. -->
+     시작할 레시피: 메뉴의 기본 레시피(API 명세 4-1)를 고르면 ver.1 작성 화면에 재료·과정·굽기를 채워 준다.
+     대표 사진(사진 업로드 API, OVENOTE-71)은 해당 기능이 생기면 붙인다. -->
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -11,6 +12,7 @@ import NoteCard from '@/components/common/NoteCard.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import { pagesApi } from '@/api/pages'
+import { recipesApi } from '@/api/recipes'
 import { parseApiError } from '@/utils/apiErrors'
 import {
   PAGE_GOAL_MAX,
@@ -20,6 +22,7 @@ import {
   toCreatePayload,
   validatePageForm,
 } from '@/utils/bakingPage'
+import { recipeFieldHint, recipeMeta, recipeOptions, recipeSource } from '@/utils/recipe'
 import { hasErrors } from '@/utils/validators'
 
 const route = useRoute()
@@ -29,13 +32,52 @@ const menus = ref([])
 const loading = ref(true)
 const loadError = ref('')
 
-const form = reactive({ menuId: '', title: '', goal: '' })
+const form = reactive({ menuId: '', title: '', goal: '', recipeId: '' })
 const errors = reactive({ menuId: '', title: '', goal: '' })
 const formMessage = ref('')
 const saving = ref(false)
 
 const options = computed(() => menuOptions(menus.value))
 const selectedMenu = computed(() => menus.value.find((m) => String(m.menuId) === form.menuId))
+
+// 시작할 레시피: 고른 메뉴의 기본 레시피
+const recipes = ref([])
+const recipesLoading = ref(false)
+const recipesFailed = ref(false)
+let recipeRequest = 0 // 메뉴를 빠르게 바꿨을 때 마지막 요청만 반영
+
+const recipeChoices = computed(() => recipeOptions(recipes.value))
+const selectedRecipe = computed(() => recipes.value.find((r) => String(r.recipeId) === form.recipeId))
+const recipeHint = computed(() =>
+  recipeFieldHint({
+    menuId: form.menuId,
+    loading: recipesLoading.value,
+    failed: recipesFailed.value,
+    count: recipes.value.length,
+  }),
+)
+
+async function loadRecipes(menuId) {
+  const request = ++recipeRequest
+  form.recipeId = ''
+  recipes.value = []
+  recipesFailed.value = false
+  if (!menuId) return
+  recipesLoading.value = true
+  try {
+    const data = await recipesApi.list({ menuId })
+    if (request === recipeRequest) recipes.value = data.items
+  } catch {
+    if (request === recipeRequest) recipesFailed.value = true
+  } finally {
+    if (request === recipeRequest) recipesLoading.value = false
+  }
+}
+
+watch(
+  () => form.menuId,
+  (menuId) => loadRecipes(menuId),
+)
 
 // 제목을 직접 고치지 않았으면 메뉴에 맞춰 기본 제목을 채운다
 watch(
@@ -65,6 +107,11 @@ async function onSubmit() {
   saving.value = true
   try {
     const page = await pagesApi.createPage(toCreatePayload(form))
+    // 레시피를 골랐으면 그 레시피를 채운 ver.1 작성으로 간다
+    if (form.recipeId) {
+      router.replace({ name: 'version-create', params: { pageId: page.pageId }, query: { recipeId: form.recipeId } })
+      return
+    }
     // '기록하기'에서 왔으면 만든 페이지의 첫 기록 작성으로 바로 간다
     const next = route.query.next === 'write' ? 'version-create' : 'page-detail'
     router.replace({ name: next, params: { pageId: page.pageId } })
@@ -124,6 +171,22 @@ function onCancel() {
           hint="선택 항목이에요. 버전마다 목표를 따로 적을 수도 있어요."
           @input="errors.goal = ''"
         />
+        <BaseField
+          v-model="form.recipeId"
+          as="select"
+          label="시작할 레시피"
+          :options="recipeChoices"
+          :disabled="!form.menuId || recipesLoading || !recipes.length"
+          :hint="recipeHint"
+        />
+        <div v-if="selectedRecipe" class="recipe-preview" aria-live="polite">
+          <p class="recipe-preview__title">{{ selectedRecipe.title }}</p>
+          <p v-if="recipeMeta(selectedRecipe)" class="recipe-preview__meta">{{ recipeMeta(selectedRecipe) }}</p>
+          <p class="recipe-preview__source">
+            출처 · {{ recipeSource(selectedRecipe) }}
+            <template v-if="!selectedRecipe.verified"> (팀 검수 전)</template>
+          </p>
+        </div>
 
         <p v-if="formMessage" class="error" role="alert">{{ formMessage }}</p>
 
@@ -165,6 +228,32 @@ function onCancel() {
 
 .columns__side {
   flex: 416 1 0;
+}
+
+.recipe-preview {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 4px;
+  margin-top: calc(var(--space-12) * -1);
+  padding: 14px 16px;
+  border-radius: var(--radius-12);
+  background: var(--color-sage);
+}
+
+.recipe-preview p {
+  margin: 0;
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+.recipe-preview__title {
+  font-weight: 700;
+  font-size: var(--text-body) !important;
+}
+
+.recipe-preview__source {
+  color: var(--color-muted);
 }
 
 .actions {

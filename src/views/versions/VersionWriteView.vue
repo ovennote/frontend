@@ -17,9 +17,11 @@ import TagPill from '@/components/common/TagPill.vue'
 import { pagesApi } from '@/api/pages'
 import { usersApi } from '@/api/users'
 import { versionsApi } from '@/api/versions'
+import { recipesApi } from '@/api/recipes'
 import { weatherApi } from '@/api/weather'
 import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
+import { fromRecipe, recipeStartNote } from '@/utils/recipe'
 import { hasErrors } from '@/utils/validators'
 import {
   MAX_IMAGES,
@@ -54,6 +56,7 @@ const version = ref(null) // 수정할 버전
 const symptoms = ref([])
 const oven = ref(null)
 const carriedFrom = ref(null) // 이어 쓴 이전 버전 번호
+const recipeNote = ref('') // 기본 레시피로 시작한 ver.1 안내
 const loading = ref(true)
 const loadProblem = ref('') // notFound | forbidden | error
 
@@ -102,12 +105,27 @@ function resetWeather() {
   envTouched = false
 }
 
+// 새 페이지에서 '시작할 레시피'를 골랐으면(?recipeId=) 재료·과정·굽기를 채운다. 못 불러오면 빈 기록으로
+async function startingRecipe() {
+  const recipeId = route.query.recipeId
+  if (!recipeId) return {}
+  try {
+    const recipe = await recipesApi.get(recipeId)
+    recipeNote.value = recipeStartNote(recipe)
+    return fromRecipe(recipe)
+  } catch {
+    recipeNote.value = '고른 기본 레시피를 불러오지 못해 빈 기록으로 시작해요.'
+    return {}
+  }
+}
+
 async function load() {
   resetWeather()
   loading.value = true
   loadProblem.value = ''
   step.value = 1
   carriedFrom.value = null
+  recipeNote.value = ''
   try {
     if (isEdit.value) {
       version.value = await versionsApi.getVersion(route.params.versionId)
@@ -130,7 +148,7 @@ async function load() {
         resetForm(carryOverFrom(await versionsApi.getVersion(last.versionId)))
         carriedFrom.value = last.versionNo
       } else {
-        resetForm({ goal: page.value.goal ?? '' })
+        resetForm({ goal: page.value.goal ?? '', ...(await startingRecipe()) })
       }
     }
     const [symptomList, myOven] = await Promise.all([
@@ -709,6 +727,7 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
             <p v-if="carriedFrom" class="side-note__carried">
               ver.{{ carriedFrom }} 기록에서 레시피와 굽기 조건을 불러왔어요. 바꾼 부분만 고쳐 주세요.
             </p>
+            <p v-else-if="recipeNote" class="side-note__carried">{{ recipeNote }}</p>
             <p class="side-note__meta">{{ page.title }} · ver.{{ versionNo }}</p>
           </section>
 
