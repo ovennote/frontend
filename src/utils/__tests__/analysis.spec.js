@@ -6,6 +6,7 @@ import {
   evidenceLines,
   existingAnalysisFrom,
   panelState,
+  recommendationCards,
 } from '../analysis'
 
 const err = (status, data) => ({ response: { status, data } })
@@ -73,5 +74,55 @@ describe('cleanAnswers', () => {
     expect(cleanAnswers([' 5분 ', '', '  '])).toEqual(['5분'])
     expect(cleanAnswers(['', ' '])).toBeNull()
     expect(cleanAnswers()).toBeNull()
+  })
+})
+
+describe('recommendationCards', () => {
+  const item = {
+    versionId: 230,
+    versionNo: 2,
+    pageId: 41,
+    pageTitle: '빵순의 마카롱 연구',
+    authorNickname: '빵순',
+    menuName: '마카롱',
+    symptoms: ['피에 없음', '속 빔'],
+    similarity: 0.86,
+    solvedInVersionId: 233,
+  }
+
+  it('카드에 필요한 값과 두 링크를 만든다', () => {
+    expect(recommendationCards({ recommendations: [item] })).toEqual([
+      {
+        key: 230,
+        title: '빵순의 마카롱 연구',
+        versionLabel: 'ver.2',
+        menuName: '마카롱',
+        author: '빵순',
+        symptomText: '피에 없음, 속 빔',
+        to: { name: 'version-detail', params: { versionId: 230 } },
+        solvedTo: { name: 'version-detail', params: { versionId: 233 } },
+      },
+    ])
+  })
+
+  it('극복 버전이 그 버전 자신이면 극복 링크는 두지 않는다', () => {
+    const [card] = recommendationCards({ recommendations: [{ ...item, solvedInVersionId: 230 }] })
+    expect(card.solvedTo).toBeNull()
+  })
+
+  it('최대 3개, versionId가 없는 항목은 뺀다', () => {
+    const list = [{ pageTitle: 'x' }, null, ...[1, 2, 3, 4].map((id) => ({ ...item, versionId: id }))]
+    expect(recommendationCards({ recommendations: list }).map((c) => c.key)).toEqual([1, 2, 3])
+  })
+
+  it('값이 비어도 깨지지 않는다', () => {
+    const [card] = recommendationCards({ recommendations: [{ versionId: 5 }] })
+    expect(card).toMatchObject({ title: '제목 없는 기록', versionLabel: '', symptomText: '', solvedTo: null })
+  })
+
+  it('추천이 없거나 형식이 다르면 빈 목록', () => {
+    expect(recommendationCards(null)).toEqual([])
+    expect(recommendationCards({})).toEqual([])
+    expect(recommendationCards({ recommendations: 'x' })).toEqual([])
   })
 })
