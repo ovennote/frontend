@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.git
+.vscode/
+.DS_Store
+.env
+.env.*
+*.local
+*.log
+public/__*.html
+vite.e2e.tmp.config.mjs
+Dockerfile
+.dockerignore
