@@ -93,6 +93,13 @@ export const routes = [
     component: () => import('@/views/dashboard/DashboardView.vue'),
     meta: { requiresAuth: true, nav: 'dashboard' },
   },
+  {
+    // 완성 레시피 · 북마크 (?tab=bookmarks). Figma: v2 · book / 나만의 레시피북
+    path: '/recipe-book',
+    name: 'recipe-book',
+    component: () => import('@/views/recipeBook/RecipeBookView.vue'),
+    meta: { requiresAuth: true, nav: 'book' },
+  },
 
   // ---- 아직 화면이 없는 메뉴: 메뉴가 끊기지 않도록 '준비 중' 화면을 연결해 둔다. 화면을 만들면 교체
   {
@@ -106,12 +113,6 @@ export const routes = [
     name: 'ai-baking',
     component: ComingSoonView,
     meta: { requiresAuth: true, nav: 'ai', title: 'AI 베이킹' },
-  },
-  {
-    path: '/recipe-book',
-    name: 'recipe-book',
-    component: ComingSoonView,
-    meta: { requiresAuth: true, nav: 'book', title: '레시피북' },
   },
   {
     // 없는 주소

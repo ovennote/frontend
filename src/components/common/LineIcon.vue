@@ -31,6 +31,7 @@ const PATHS = {
   droplet: ['M12 3.5c3 3.7 6 7.1 6 10.5a6 6 0 0 1-12 0c0-3.4 3-6.8 6-10.5Z'],
   package: ['m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z', 'm4 7.5 8 4.5 8-4.5', 'M12 12v9'],
   'file-text': ['M6 3h8l4 4v14H6V3Z', 'M14 3v4h4', 'M9 12h6', 'M9 16h6'],
+  bookmark: ['M6.5 3.5h11V21L12 17l-5.5 4V3.5Z'],
 }
 
 const paths = computed(() => PATHS[props.name] ?? [])
