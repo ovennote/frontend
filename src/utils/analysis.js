@@ -52,3 +52,29 @@ export function cleanAnswers(values) {
   const answers = (values ?? []).map((v) => String(v ?? '').trim()).filter(Boolean)
   return answers.length ? answers : null
 }
+
+// 같은 실패를 극복한 남의 공개 글(OVENOTE-120). API 명세 8-1 recommendations
+export const MAX_RECOMMENDATIONS = 3
+
+// 서버 항목 → 카드. 링크할 수 없는 항목은 빼고, 극복 버전이 비슷한 버전 자신이면 링크를 하나만 둔다
+export function recommendationCards(analysis) {
+  const items = Array.isArray(analysis?.recommendations) ? analysis.recommendations : []
+  return items
+    .filter((item) => Number.isInteger(item?.versionId))
+    .slice(0, MAX_RECOMMENDATIONS)
+    .map((item) => {
+      const solvedId = Number.isInteger(item.solvedInVersionId) ? item.solvedInVersionId : null
+      return {
+        key: item.versionId,
+        title: item.pageTitle || '제목 없는 기록',
+        versionLabel: Number.isInteger(item.versionNo) ? `ver.${item.versionNo}` : '',
+        menuName: item.menuName || '',
+        author: item.authorNickname || '',
+        symptomText: (item.symptoms ?? []).filter(Boolean).join(', '),
+        to: { name: 'version-detail', params: { versionId: item.versionId } },
+        solvedHere: solvedId === item.versionId,
+        solvedTo:
+          solvedId && solvedId !== item.versionId ? { name: 'version-detail', params: { versionId: solvedId } } : null,
+      }
+    })
+}

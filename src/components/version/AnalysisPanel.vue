@@ -1,7 +1,8 @@
 <!-- 버전 상세의 'AI와 함께 돌아보기' (OVENOTE-91). API 명세 8-1
      Figma: v2 · request / 분석 전 · v2 · loading / 분석 중 · v2 · record / 초코칩 쿠키 ver.3 (분석 완료)
      되묻기(질문) 화면은 Figma에 없어 같은 카드 형식으로 만들었다.
-     남의 글에서는 저장된 결과가 있을 때만 읽기 전용으로 보인다. -->
+     남의 글에서는 저장된 결과가 있을 때만 읽기 전용으로 보인다.
+     '같은 실패를 극복한 기록' 카드(OVENOTE-120)는 Figma에 없어 결과 카드 아래에 같은 톤으로 붙였다. -->
 <script setup>
 import { computed, ref, watch } from 'vue'
 
@@ -19,6 +20,7 @@ import {
   evidenceLines,
   existingAnalysisFrom,
   panelState,
+  recommendationCards,
 } from '@/utils/analysis'
 
 const props = defineProps({
@@ -36,9 +38,15 @@ const errorMessage = ref('')
 
 watch(
   () => props.version,
-  (v) => {
+  (v, old) => {
     analysis.value = v.analysis
     stale.value = Boolean(v.analysisStale)
+    // 추천 카드로 다른 버전에 가면 이전 버전의 질문·오류를 지운다
+    if (old && old.versionId !== v.versionId) {
+      questions.value = []
+      answers.value = []
+      errorMessage.value = ''
+    }
   },
 )
 
@@ -47,6 +55,7 @@ const state = computed(() =>
   panelState({ isMine: isMine.value, analysis: analysis.value, questions: questions.value, loading: loading.value }),
 )
 const evidence = computed(() => evidenceLines(props.version, analysis.value))
+const recommendations = computed(() => recommendationCards(analysis.value))
 
 function showResult(result) {
   analysis.value = result
@@ -185,6 +194,34 @@ async function onAnswer() {
           </button>
         </div>
       </div>
+
+      <!-- 같은 실패를 극복한 남의 공개 기록 (없으면 숨김) -->
+      <section v-if="recommendations.length" class="overcome" aria-labelledby="overcome-title">
+        <div class="overcome__head">
+          <h3 id="overcome-title" class="result__label"><LineIcon name="star" :size="24" /> 같은 실패를 극복한 기록</h3>
+          <p class="result__sub">증상이 비슷했던 다른 베이커의 공개 기록이에요. 별 5개로 극복한 기록만 보여 드려요.</p>
+        </div>
+        <ul class="overcome__list">
+          <li v-for="card in recommendations" :key="card.key" class="overcome__card">
+            <div class="overcome__meta">
+              <TagPill tone="sage">극복 완료</TagPill>
+              <span v-if="card.menuName" class="overcome__menu">{{ card.menuName }}</span>
+            </div>
+            <RouterLink class="overcome__title" :to="card.to">
+              <span v-if="card.versionLabel" class="overcome__ver">{{ card.versionLabel }}</span>
+              {{ card.title }}
+            </RouterLink>
+            <p v-if="card.symptomText" class="result__sub">증상 · {{ card.symptomText }}</p>
+            <p v-if="card.author" class="overcome__author">{{ card.author }}의 연구실</p>
+            <RouterLink v-if="card.solvedTo" class="result__link overcome__solved" :to="card.solvedTo">
+              극복한 버전 보기 <LineIcon name="arrow-right" :size="18" />
+            </RouterLink>
+            <p v-else-if="card.solvedHere" class="overcome__here">
+              <LineIcon name="check-circle" :size="18" /> 이 버전에서 극복했어요
+            </p>
+          </li>
+        </ul>
+      </section>
     </div>
   </section>
 </template>
@@ -406,9 +443,98 @@ async function onAnswer() {
   cursor: pointer;
 }
 
+/* ---- 같은 실패를 극복한 기록 (OVENOTE-120) ---- */
+.overcome {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 20px;
+  border-top: 1px solid var(--color-line);
+}
+
+.overcome__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.overcome__list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.overcome__card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-12);
+  background: var(--color-cream);
+}
+
+.overcome__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.overcome__menu,
+.overcome__author {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+}
+
+.overcome__title {
+  color: var(--color-ink);
+  font-weight: 700;
+  line-height: 1.45;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.overcome__title:hover {
+  text-decoration: underline;
+}
+
+.overcome__ver {
+  margin-right: 4px;
+  color: var(--color-primary);
+}
+
+.overcome__solved {
+  margin-top: auto;
+  text-decoration: none;
+}
+
+.overcome__here {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: auto 0 0;
+  color: var(--color-primary);
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+
+.overcome__title:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 /* Tablet: 다음 시도 제안이 위로, 원인·근거는 두 칸 */
 @media (max-width: 1199px) {
   .result__grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .overcome__list {
     grid-template-columns: 1fr 1fr;
   }
 
@@ -452,7 +578,8 @@ async function onAnswer() {
     align-items: flex-start;
   }
 
-  .result__grid {
+  .result__grid,
+  .overcome__list {
     grid-template-columns: 1fr;
   }
 
