@@ -106,7 +106,7 @@ export function feedEmptyState({ type, isLoggedIn, filtered }) {
     return { title: '조건에 맞는 기록이 아직 없어요.', lead: '필터를 줄이거나 다른 말로 찾아보세요.', action: 'reset' }
   }
   if (type === 'following') {
-    return { title: '아직 팔로우한 오븐의 기록이 없어요.', lead: '전체 기록에서 마음에 드는 베이커를 찾아보세요.', action: 'all' }
+    return { title: '아직 팔로우한 오븐의 기록이 없어요.', lead: '마음에 드는 기록의 페이지에서 베이커를 팔로우해 보세요.', action: 'all' }
   }
   return { title: '아직 공개된 기록이 없어요.', lead: '첫 기록을 공개해 다른 베이커에게 힌트를 나눠 주세요.', action: '' }
 }

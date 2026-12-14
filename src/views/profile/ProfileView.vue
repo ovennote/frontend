@@ -13,6 +13,7 @@ import PillButton from '@/components/common/PillButton.vue'
 import { usersApi } from '@/api/users'
 import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
+import { followCounts } from '@/utils/follow'
 import { OVEN_MEMO_MAX, OVEN_TYPE_OPTIONS, fromOven, toOvenPayload, validateTempOffset } from '@/utils/oven'
 import { PROFILE_IMAGE_TYPES, validateProfileImage } from '@/utils/profileImage'
 import { hasErrors, validateNickname } from '@/utils/validators'
@@ -212,7 +213,7 @@ async function onSubmit() {
       <NoteCard class="columns__side" title="나의 베이킹">
         <img class="side__character" :src="cookieSaved" alt="저장을 마친 쿠키" />
         <p class="side__name">{{ me.nickname }}</p>
-        <p class="side__follow">팔로워 {{ me.followerCount }}  ·  팔로잉 {{ me.followingCount }}</p>
+        <p class="side__follow">{{ followCounts(me) }}</p>
         <PillButton variant="surface" :arrow="false" @click="router.push({ name: 'lab' })">
           내 베이킹 페이지 보기
         </PillButton>

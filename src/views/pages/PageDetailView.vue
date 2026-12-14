@@ -13,6 +13,7 @@ import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
 import { pagesApi } from '@/api/pages'
+import { followApi } from '@/api/follow'
 import { recipeBookApi } from '@/api/recipeBook'
 import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
@@ -26,6 +27,7 @@ import {
   validateGoal,
   validateTitle,
 } from '@/utils/bakingPage'
+import { followButton } from '@/utils/follow'
 import { bookmarkButton } from '@/utils/recipeBook'
 import { hasErrors } from '@/utils/validators'
 
@@ -54,8 +56,11 @@ async function load(pageId) {
   loadError.value = ''
   editing.value = false
   bookmarkError.value = ''
+  follow.value = null
+  followError.value = ''
   try {
     page.value = await pagesApi.getPage(pageId)
+    if (!isOwner.value) loadFollow(page.value.author.userId)
   } catch (error) {
     page.value = null
     if (error?.response?.status === 404) notFound.value = true
@@ -157,6 +162,40 @@ async function toggleBookmark() {
   }
 }
 
+// ---- 작성자 팔로우 (남의 페이지만, OVENOTE-55). Figma: v2 · recipe 'Action / 민지의 오븐 팔로우'
+const follow = ref(null) // { isFollowing, followerCount, followingCount }
+const following = ref(false)
+const followError = ref('')
+const followText = computed(() => followButton(page.value?.author.nickname, follow.value?.isFollowing))
+
+async function loadFollow(userId) {
+  try {
+    const state = await followApi.state(userId)
+    // 그 사이 다른 페이지로 옮겼으면 버린다
+    if (page.value?.author.userId === userId) follow.value = state
+  } catch {
+    // 상태를 못 읽어도 버튼은 '팔로우'로 둔다. 누르면 서버가 지금 상태를 알려 준다
+    follow.value = { isFollowing: false, followerCount: 0, followingCount: 0 }
+  }
+}
+
+async function toggleFollow() {
+  if (!auth.isLoggedIn) {
+    router.push({ name: 'login', query: { redirect: route.fullPath } })
+    return
+  }
+  following.value = true
+  followError.value = ''
+  try {
+    const userId = page.value.author.userId
+    follow.value = follow.value?.isFollowing ? await followApi.unfollow(userId) : await followApi.follow(userId)
+  } catch (error) {
+    followError.value = parseApiError(error).message || '팔로우를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요.'
+  } finally {
+    following.value = false
+  }
+}
+
 // 다른 페이지로 바로 이동해도(같은 컴포넌트 재사용) 다시 불러온다. 위의 상태를 모두 선언한 뒤에 실행
 watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
 </script>
@@ -245,9 +284,24 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
                 {{ bookmarkText.label }}
               </span>
             </PillButton>
+            <PillButton
+              v-if="follow"
+              :variant="follow.isFollowing ? 'butter' : 'surface'"
+              :arrow="false"
+              :loading="following"
+              :aria-pressed="follow.isFollowing"
+              :aria-label="followText.ariaLabel"
+              @click="toggleFollow"
+            >
+              <span class="bookmark__label">
+                <LineIcon :name="follow.isFollowing ? 'check' : 'plus'" :size="20" />
+                {{ followText.label }}
+              </span>
+            </PillButton>
             <span v-if="page.bookmarkCount" class="bookmark__count">{{ page.bookmarkCount }}명이 저장했어요</span>
           </div>
           <p v-if="bookmarkError" class="error" role="alert">{{ bookmarkError }}</p>
+          <p v-if="followError" class="error" role="alert">{{ followError }}</p>
         </section>
 
         <NoteCard v-if="isOwner" class="columns__side" title="다음 한 번의 변화">
