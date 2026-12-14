@@ -72,6 +72,7 @@ export function recommendationCards(analysis) {
         author: item.authorNickname || '',
         symptomText: (item.symptoms ?? []).filter(Boolean).join(', '),
         to: { name: 'version-detail', params: { versionId: item.versionId } },
+        solvedHere: solvedId === item.versionId,
         solvedTo:
           solvedId && solvedId !== item.versionId ? { name: 'version-detail', params: { versionId: solvedId } } : null,
       }

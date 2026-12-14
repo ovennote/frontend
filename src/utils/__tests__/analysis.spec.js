@@ -99,6 +99,7 @@ describe('recommendationCards', () => {
         menuName: '마카롱',
         author: '빵순',
         symptomText: '피에 없음, 속 빔',
+        solvedHere: false,
         to: { name: 'version-detail', params: { versionId: 230 } },
         solvedTo: { name: 'version-detail', params: { versionId: 233 } },
       },
@@ -108,6 +109,7 @@ describe('recommendationCards', () => {
   it('극복 버전이 그 버전 자신이면 극복 링크는 두지 않는다', () => {
     const [card] = recommendationCards({ recommendations: [{ ...item, solvedInVersionId: 230 }] })
     expect(card.solvedTo).toBeNull()
+    expect(card.solvedHere).toBe(true)
   })
 
   it('최대 3개, versionId가 없는 항목은 뺀다', () => {
@@ -117,7 +119,7 @@ describe('recommendationCards', () => {
 
   it('값이 비어도 깨지지 않는다', () => {
     const [card] = recommendationCards({ recommendations: [{ versionId: 5 }] })
-    expect(card).toMatchObject({ title: '제목 없는 기록', versionLabel: '', symptomText: '', solvedTo: null })
+    expect(card).toMatchObject({ title: '제목 없는 기록', versionLabel: '', symptomText: '', solvedHere: false, solvedTo: null })
   })
 
   it('추천이 없거나 형식이 다르면 빈 목록', () => {

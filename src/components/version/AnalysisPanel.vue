@@ -216,6 +216,9 @@ async function onAnswer() {
             <RouterLink v-if="card.solvedTo" class="result__link overcome__solved" :to="card.solvedTo">
               극복한 버전 보기 <LineIcon name="arrow-right" :size="18" />
             </RouterLink>
+            <p v-else-if="card.solvedHere" class="overcome__here">
+              <LineIcon name="check-circle" :size="18" /> 이 버전에서 극복했어요
+            </p>
           </li>
         </ul>
       </section>
@@ -508,6 +511,16 @@ async function onAnswer() {
 .overcome__solved {
   margin-top: auto;
   text-decoration: none;
+}
+
+.overcome__here {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: auto 0 0;
+  color: var(--color-primary);
+  font-size: var(--text-small);
+  font-weight: 700;
 }
 
 .overcome__title:focus-visible {
