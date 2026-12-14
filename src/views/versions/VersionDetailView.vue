@@ -1,16 +1,16 @@
 <!-- 버전(베이킹 기록) 상세. Figma: v2 · record / 초코칩 쿠키 ver.3 (분석 완료) · v2 · request / 기록 저장 · 분석 전
      (1440 · 768 · 390). 로그인 없이도 열린다(비공개는 본인만, 서버가 404).
-     AI 분석 요청·결과(OVENOTE AI 분석)와 하트·댓글은 해당 기능에서 붙인다. 지금은 '분석 전' 상태만 보여 준다. -->
+     AI 분석 요청·결과는 AnalysisPanel(OVENOTE-91). 하트·댓글은 해당 기능에서 붙인다. -->
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import cookieNoResults from '@/assets/images/characters/cookie/no-results.png'
-import cookieSaved from '@/assets/images/characters/cookie/saved.png'
 import LineIcon from '@/components/common/LineIcon.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
+import AnalysisPanel from '@/components/version/AnalysisPanel.vue'
 import { versionsApi } from '@/api/versions'
 import { parseApiError } from '@/utils/apiErrors'
 import { formatDate } from '@/utils/bakingPage'
@@ -96,6 +96,15 @@ async function onDelete() {
   } catch (error) {
     actionError.value = parseApiError(error).message
     deleting.value = false
+  }
+}
+
+// 되묻기 답변이 추가 정보에 붙었으니 화면 깜빡임 없이 글만 다시 읽는다
+async function onAnswered() {
+  try {
+    version.value = await versionsApi.getVersion(version.value.versionId)
+  } catch {
+    // 결과는 이미 보이고 있으니 추가 정보만 늦게 반영돼도 된다
   }
 }
 
@@ -251,17 +260,8 @@ watch(
         </section>
       </div>
 
-      <!-- Figma: AI와 함께 돌아보기 — 분석 전 상태(v2 · request). 분석 기능이 생기면 요청 버튼·결과를 연결 -->
-      <section v-if="isMine" class="ai" aria-labelledby="ai-title">
-        <img class="ai__character" :src="cookieSaved" alt="" />
-        <div class="ai__text">
-          <h2 id="ai-title" class="ai__title">AI와 함께 돌아보기</h2>
-          <p>지금 남긴 기록을 바탕으로 다음 시도의 힌트를 받아보세요.</p>
-          <p class="muted">버튼을 누르면 AI 분석을 시작해요. 분석 결과는 이 기록에 저장돼요.</p>
-          <PillButton disabled title="AI 분석 기능 준비 중">AI 분석 요청하기</PillButton>
-          <p class="muted">AI 분석은 곧 열려요.</p>
-        </div>
-      </section>
+      <!-- Figma: AI와 함께 돌아보기 (분석 전 · 분석 중 · 분석 완료) -->
+      <AnalysisPanel :version="version" @answered="onAnswered" @write-next="onWriteNext" />
     </template>
   </main>
 </template>
@@ -589,39 +589,6 @@ watch(
   opacity: 0.6;
 }
 
-.ai {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  padding: 26px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-20);
-  background: var(--color-sage);
-}
-
-.ai__character {
-  width: 110px;
-  height: auto;
-}
-
-.ai__text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-}
-
-.ai__text p {
-  margin: 0;
-}
-
-.ai__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 34px;
-  line-height: 1.3;
-}
 
 .status,
 .error {
@@ -682,20 +649,6 @@ watch(
 
   .info__headline {
     font-size: 30px;
-  }
-
-  .ai {
-    flex-direction: column;
-    align-items: flex-start;
-    padding: 20px;
-  }
-
-  .ai__character {
-    width: 88px;
-  }
-
-  .ai__title {
-    font-size: 28px;
   }
 }
 </style>
