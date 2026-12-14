@@ -86,6 +86,14 @@ export const routes = [
     meta: { nav: 'lab' },
   },
 
+  {
+    // 내 베이킹 통계·목표 달성도·재료 배합 변화. Figma: v2 · dashboard / 꾸준히 구운 만큼, 쌓인 변화
+    path: '/dashboard',
+    name: 'dashboard',
+    component: () => import('@/views/dashboard/DashboardView.vue'),
+    meta: { requiresAuth: true, nav: 'dashboard' },
+  },
+
   // ---- 아직 화면이 없는 메뉴: 메뉴가 끊기지 않도록 '준비 중' 화면을 연결해 둔다. 화면을 만들면 교체
   {
     path: '/explore',
@@ -98,12 +106,6 @@ export const routes = [
     name: 'ai-baking',
     component: ComingSoonView,
     meta: { requiresAuth: true, nav: 'ai', title: 'AI 베이킹' },
-  },
-  {
-    path: '/dashboard',
-    name: 'dashboard',
-    component: ComingSoonView,
-    meta: { requiresAuth: true, nav: 'dashboard', title: '대시보드' },
   },
   {
     path: '/recipe-book',

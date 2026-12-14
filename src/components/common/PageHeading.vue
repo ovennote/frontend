@@ -100,6 +100,8 @@ const back = computed(() => (props.crumbs ? backCrumb(props.crumbs) : null))
   font-weight: 700;
   font-size: 44px;
   line-height: 1.25;
+  word-break: keep-all; /* 한글 제목이 글자 중간에서 줄바꿈되지 않게 ("변|화") */
+  overflow-wrap: anywhere;
 }
 
 .heading__lead {
