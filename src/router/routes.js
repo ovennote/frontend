@@ -101,13 +101,15 @@ export const routes = [
     meta: { requiresAuth: true, nav: 'book' },
   },
 
-  // ---- 아직 화면이 없는 메뉴: 메뉴가 끊기지 않도록 '준비 중' 화면을 연결해 둔다. 화면을 만들면 교체
   {
+    // 공개 피드. Figma: v2 · explore (로그인 없이 열림, 팔로잉 탭만 로그인 필요)
     path: '/explore',
     name: 'explore',
-    component: ComingSoonView,
+    component: () => import('@/views/explore/ExploreView.vue'),
     meta: { nav: 'explore', title: '레시피 탐색' },
   },
+
+  // ---- 아직 화면이 없는 메뉴: 메뉴가 끊기지 않도록 '준비 중' 화면을 연결해 둔다. 화면을 만들면 교체
   {
     path: '/ai',
     name: 'ai-baking',
