@@ -28,6 +28,7 @@ import {
   validateTitle,
 } from '@/utils/bakingPage'
 import { followButton } from '@/utils/follow'
+import { recipeSource } from '@/utils/recipe'
 import { bookmarkButton } from '@/utils/recipeBook'
 import { hasErrors } from '@/utils/validators'
 
@@ -264,6 +265,14 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
             <span v-else class="overview__menu-mark" aria-hidden="true">{{ page.menu.name }}</span>
           </div>
           <p class="overview__meta">{{ formatDate(page.createdAt) }} 시작 · {{ page.author.nickname }}</p>
+          <!-- 기본 레시피로 시작했으면 출처를 남긴다 (OVENOTE-143·144, NF07) -->
+          <p v-if="page.baseRecipe" class="overview__meta">
+            시작한 레시피 ·
+            <RouterLink class="overview__recipe" :to="{ name: 'recipe-detail', params: { recipeId: page.baseRecipe.recipeId } }">
+              {{ page.baseRecipe.title }}
+            </RouterLink>
+            ({{ recipeSource(page.baseRecipe) }})
+          </p>
           <p v-if="savedMessage" class="saved" role="status">{{ savedMessage }}</p>
           <div v-if="isOwner" class="actions">
             <PillButton variant="surface" :arrow="false" @click="startEdit">페이지 수정</PillButton>
@@ -442,6 +451,12 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
 .note,
 .version__meta {
   color: var(--color-muted);
+}
+
+.overview__recipe {
+  color: var(--color-primary);
+  font-weight: 700;
+  text-underline-offset: 3px;
 }
 
 .version__meta {

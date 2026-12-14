@@ -62,3 +62,62 @@ export function recipeStartNote(recipe) {
   if (!recipe) return ''
   return `‘${recipe.title}’(${recipeSource(recipe)}) 레시피에서 재료·과정·굽기 조건을 불러왔어요. 내 오븐에 맞게 고쳐 주세요.`
 }
+
+// 레시피 상세에서 고르고 온 레시피가 메뉴 없는 레시피(TheMealDB 일부)면 메뉴 레시피 목록 끝에 더한다
+export function withPresetRecipe(recipes, preset) {
+  if (!preset || preset.menuId != null) return recipes
+  if (recipes.some((r) => r.recipeId === preset.recipeId)) return recipes
+  return [...recipes, preset]
+}
+
+// ---- 기본 레시피 검색·상세 화면 (OVENOTE-144) ----
+
+export const RECIPE_QUERY_MAX = 50 // API 명세 4-1: q 50자
+export const RECIPE_PAGE_SIZE = 12
+
+// 주소(?menuId&q) ↔ 검색 상태. 잘못된 값은 버린다
+export function parseRecipeQuery(query = {}) {
+  const menuId = /^\d+$/.test(String(query.menuId ?? '')) ? String(query.menuId) : ''
+  const q = typeof query.q === 'string' ? query.q.trim().slice(0, RECIPE_QUERY_MAX) : ''
+  return { menuId, q }
+}
+
+export function toRecipeQuery({ menuId, q }) {
+  const query = {}
+  if (menuId) query.menuId = String(menuId)
+  if (q && q.trim()) query.q = q.trim().slice(0, RECIPE_QUERY_MAX)
+  return query
+}
+
+// 검색 결과 제목: '마카롱 기본 레시피' / '‘버터’ 검색 결과' / '전체 기본 레시피'
+export function recipeResultsTitle({ menuName, q }) {
+  if (q) return menuName ? `${menuName}에서 ‘${q}’ 검색 결과` : `‘${q}’ 검색 결과`
+  return menuName ? `${menuName} 기본 레시피` : '전체 기본 레시피'
+}
+
+export function recipeEmptyText({ menuId, q }) {
+  if (q) return '검색어와 맞는 기본 레시피가 없어요. 다른 말로 찾아보세요.'
+  if (menuId) return '이 메뉴의 기본 레시피는 아직 없어요.'
+  return '기본 레시피가 아직 없어요.'
+}
+
+// 상세의 굽기 정보 줄: ['150℃ · 14분', '건조 40분']. 값이 빠진 수집 레시피는 있는 것만
+export function recipeBakeLines(bake) {
+  if (!bake) return []
+  const lines = []
+  const temp = bake.ovenTemp != null ? `${bake.ovenTemp}℃` : ''
+  const time = bake.bakeMinutes != null ? `${bake.bakeMinutes}분` : ''
+  if (temp || time) lines.push([temp, time].filter(Boolean).join(' · '))
+  if (bake.restMinutes != null) lines.push(`${bake.restType || '휴지'} ${bake.restMinutes}분`)
+  return lines
+}
+
+// 원본 링크는 http(s)만 연다
+export function safeSourceUrl(url) {
+  return typeof url === 'string' && /^https?:\/\//i.test(url) ? url : ''
+}
+
+// '이 레시피로 시작' → 새 페이지 만들기. 메뉴가 있으면 페이지 만들기 화면이 알아서 고른다
+export function startRecipeLocation(recipe) {
+  return { name: 'page-create', query: { recipeId: String(recipe.recipeId) } }
+}

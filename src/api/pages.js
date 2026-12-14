@@ -5,7 +5,7 @@ export const pagesApi = {
   // [{ menuId, name, category, imageUrl }]
   listMenus: () => client.get('/menus/').then((r) => r.data),
 
-  // { menuId, title, goal?, coverImageUrl? } → PageDetail
+  // { menuId, title, goal?, coverImageUrl?, baseRecipeId? } → PageDetail (baseRecipe 포함)
   createPage: (body) => client.post('/pages/', body).then((r) => r.data),
 
   getPage: (pageId) => client.get(`/pages/${pageId}/`).then((r) => r.data),

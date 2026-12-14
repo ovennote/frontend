@@ -1,6 +1,21 @@
 import { describe, expect, it } from 'vitest'
 
-import { fromRecipe, recipeFieldHint, recipeMeta, recipeOptions, recipeSource, recipeStartNote } from '../recipe'
+import {
+  fromRecipe,
+  parseRecipeQuery,
+  recipeBakeLines,
+  recipeEmptyText,
+  recipeFieldHint,
+  recipeMeta,
+  recipeOptions,
+  recipeResultsTitle,
+  recipeSource,
+  recipeStartNote,
+  safeSourceUrl,
+  startRecipeLocation,
+  toRecipeQuery,
+  withPresetRecipe,
+} from '../recipe'
 
 const seed = {
   recipeId: 1,
@@ -99,5 +114,72 @@ describe('recipeStartNote', () => {
   it('제목과 출처를 함께 적는다', () => {
     expect(recipeStartNote(youtube)).toContain('‘우유 마카롱’(YouTube · 한세 HANSE)')
     expect(recipeStartNote(null)).toBe('')
+  })
+})
+
+describe('withPresetRecipe', () => {
+  it('메뉴 없는 레시피만 목록 끝에 더한다', () => {
+    const preset = { ...meal, menuId: null }
+    expect(withPresetRecipe([seed], preset)).toEqual([seed, preset])
+    expect(withPresetRecipe([seed, preset], preset)).toEqual([seed, preset])
+    expect(withPresetRecipe([seed], { ...youtube, menuId: 1 })).toEqual([seed])
+    expect(withPresetRecipe([seed], null)).toEqual([seed])
+  })
+})
+
+describe('검색 주소', () => {
+  it('menuId는 숫자만, q는 공백 정리 후 50자까지', () => {
+    expect(parseRecipeQuery({ menuId: '3', q: '  버터 ' })).toEqual({ menuId: '3', q: '버터' })
+    expect(parseRecipeQuery({ menuId: 'abc', q: ['x'] })).toEqual({ menuId: '', q: '' })
+    expect(parseRecipeQuery({ q: 'a'.repeat(60) }).q).toHaveLength(50)
+  })
+
+  it('빈 값은 주소에 넣지 않는다', () => {
+    expect(toRecipeQuery({ menuId: '', q: '  ' })).toEqual({})
+    expect(toRecipeQuery({ menuId: 3, q: ' 버터 ' })).toEqual({ menuId: '3', q: '버터' })
+  })
+})
+
+describe('검색 결과 문구', () => {
+  it('메뉴·검색어에 맞춘 제목', () => {
+    expect(recipeResultsTitle({ menuName: '', q: '' })).toBe('전체 기본 레시피')
+    expect(recipeResultsTitle({ menuName: '마카롱', q: '' })).toBe('마카롱 기본 레시피')
+    expect(recipeResultsTitle({ menuName: '', q: '버터' })).toBe('‘버터’ 검색 결과')
+    expect(recipeResultsTitle({ menuName: '마카롱', q: '버터' })).toBe('마카롱에서 ‘버터’ 검색 결과')
+  })
+
+  it('결과가 없을 때', () => {
+    expect(recipeEmptyText({ q: '버터' })).toContain('검색어')
+    expect(recipeEmptyText({ menuId: '1' })).toContain('이 메뉴')
+    expect(recipeEmptyText({})).toBe('기본 레시피가 아직 없어요.')
+  })
+})
+
+describe('recipeBakeLines', () => {
+  it('굽기와 휴지를 줄로 나눈다', () => {
+    expect(recipeBakeLines({ ovenTemp: 150, bakeMinutes: 14, restMinutes: 40, restType: '건조' })).toEqual([
+      '150℃ · 14분',
+      '건조 40분',
+    ])
+  })
+
+  it('빠진 값은 빼고, 휴지 종류가 없으면 휴지', () => {
+    expect(recipeBakeLines({ ovenTemp: 180, bakeMinutes: null, restMinutes: 0, restType: null })).toEqual([
+      '180℃',
+      '휴지 0분',
+    ])
+    expect(recipeBakeLines(null)).toEqual([])
+  })
+})
+
+describe('출처 링크·시작 이동', () => {
+  it('http(s) 링크만 연다', () => {
+    expect(safeSourceUrl('https://www.youtube.com/watch?v=1')).toBe('https://www.youtube.com/watch?v=1')
+    expect(safeSourceUrl('javascript:alert(1)')).toBe('')
+    expect(safeSourceUrl('')).toBe('')
+  })
+
+  it('새 페이지 만들기로 레시피 번호를 넘긴다', () => {
+    expect(startRecipeLocation(youtube)).toEqual({ name: 'page-create', query: { recipeId: '7' } })
   })
 })
