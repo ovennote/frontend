@@ -79,6 +79,13 @@ export const routes = [
     meta: { requiresAuth: true, nav: 'lab', focus: true },
   },
   {
+    // 같은 페이지의 두 버전을 나란히 비교 (OVENOTE-102). 로그인 없이도 열린다. Figma: v2 · compare
+    path: '/pages/:pageId(\\d+)/compare',
+    name: 'page-compare',
+    component: () => import('@/views/pages/PageCompareView.vue'),
+    meta: { nav: 'lab' },
+  },
+  {
     // 로그인 없이도 열린다(비공개는 본인만). Figma: v2 · record / v2 · request
     path: '/versions/:versionId(\\d+)',
     name: 'version-detail',

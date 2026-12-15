@@ -15,6 +15,10 @@ export const pagesApi = {
 
   deletePage: (pageId) => client.delete(`/pages/${pageId}/`),
 
+  // 9장 버전 나란히 비교 → { versions, diffFields, ratings } (OVENOTE-102)
+  compareVersions: (pageId, versionIds) =>
+    client.get(`/pages/${pageId}/compare/`, { params: { versionIds: versionIds.join(',') } }).then((r) => r.data),
+
   // { items: [PageSummary], page, size, total }. status: 'ing' | 'done' | 없음(전체)
   listMyPages: ({ page = 1, size = 12, status } = {}) =>
     client
