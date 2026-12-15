@@ -395,7 +395,12 @@ onMounted(async () => {
                 <hr class="card__rule" />
                 <div class="card__footer">
                   <div class="card__author">
-                    <p class="card__nickname">{{ item.author.nickname }}</p>
+                    <RouterLink
+                      class="card__nickname"
+                      :to="{ name: 'user-profile', params: { userId: item.author.userId } }"
+                    >
+                      {{ item.author.nickname }}
+                    </RouterLink>
                     <p class="card__meta">{{ card.meta }}</p>
                   </div>
                   <button
@@ -819,9 +824,21 @@ onMounted(async () => {
   text-overflow: ellipsis;
 }
 
+/* 카드 전체를 덮는 제목 링크(::after) 위로 올려 따로 누를 수 있게 */
 .card__nickname {
+  position: relative;
+  z-index: 1;
+  display: block;
+  color: inherit;
   font-size: var(--text-label);
   font-weight: 700;
+  text-decoration: none;
+}
+
+.card__nickname:hover,
+.card__nickname:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .card__meta {

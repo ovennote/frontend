@@ -264,7 +264,12 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
             <img v-if="page.coverImageUrl" :src="page.coverImageUrl" alt="" />
             <span v-else class="overview__menu-mark" aria-hidden="true">{{ page.menu.name }}</span>
           </div>
-          <p class="overview__meta">{{ formatDate(page.createdAt) }} 시작 · {{ page.author.nickname }}</p>
+          <p class="overview__meta">
+            {{ formatDate(page.createdAt) }} 시작 ·
+            <RouterLink class="overview__author" :to="{ name: 'user-profile', params: { userId: page.author.userId } }">
+              {{ page.author.nickname }}
+            </RouterLink>
+          </p>
           <!-- 기본 레시피로 시작했으면 출처를 남긴다 (OVENOTE-143·144, NF07) -->
           <p v-if="page.baseRecipe" class="overview__meta">
             시작한 레시피 ·
@@ -457,6 +462,12 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
 .note,
 .version__meta {
   color: var(--color-muted);
+}
+
+.overview__author {
+  color: inherit;
+  font-weight: 700;
+  text-underline-offset: 3px;
 }
 
 .overview__recipe {

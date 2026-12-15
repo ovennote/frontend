@@ -21,4 +21,11 @@ export const usersApi = {
   // 전체 교체(PUT): 보내지 않은 항목은 기본값이 된다
   saveMyOven: ({ ovenType, tempOffset, memo }) =>
     client.put('/users/me/oven/', { ovenType, tempOffset, memo }).then((r) => r.data),
+
+  // 남의 프로필 { userId, nickname, profileImageUrl, bio, followerCount, followingCount, pageCount, isFollowing }
+  getProfile: (userId) => client.get(`/users/${userId}/`).then((r) => r.data),
+
+  // 그 사람의 베이킹 페이지 { items: [PageSummary], page, size, total } — 남에게는 공개 버전이 있는 페이지만
+  listUserPages: (userId, { page = 1, size = 12 } = {}) =>
+    client.get(`/users/${userId}/pages/`, { params: { page, size } }).then((r) => r.data),
 }

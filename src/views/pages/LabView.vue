@@ -7,10 +7,11 @@ import { useRouter } from 'vue-router'
 import cookieFirst from '@/assets/images/characters/cookie/first-record.png'
 import heroCookies from '@/assets/images/photo-cookie.png'
 import PageHeading from '@/components/common/PageHeading.vue'
+import PageSummaryCard from '@/components/page/PageSummaryCard.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
 import { pagesApi } from '@/api/pages'
-import { PAGE_FILTERS, formatDate, statusLabel } from '@/utils/bakingPage'
+import { PAGE_FILTERS, statusLabel } from '@/utils/bakingPage'
 
 const PAGE_SIZE = 12
 
@@ -102,21 +103,7 @@ onMounted(load)
       <template v-else>
         <ul class="cards">
           <li v-for="item in items" :key="item.pageId">
-            <RouterLink class="card" :to="{ name: 'page-detail', params: { pageId: item.pageId } }">
-              <div class="card__photo">
-                <img v-if="item.coverImageUrl" :src="item.coverImageUrl" alt="" />
-                <span v-else class="card__menu-mark" aria-hidden="true">{{ item.menu.name }}</span>
-                <TagPill class="card__status" :tone="item.status === 'done' ? 'butter' : 'sage'">
-                  {{ statusLabel(item.status) }}
-                </TagPill>
-              </div>
-              <div class="card__body">
-                <h3 class="card__title">{{ item.title }}</h3>
-                <p class="card__meta">{{ item.menu.name }} · 버전 {{ item.versionCount }}개</p>
-                <p v-if="item.goal" class="card__goal">{{ item.goal }}</p>
-                <p class="card__date">{{ formatDate(item.createdAt) }} 시작</p>
-              </div>
-            </RouterLink>
+            <PageSummaryCard :item="item" />
           </li>
         </ul>
         <PillButton
@@ -224,90 +211,6 @@ onMounted(load)
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: hidden;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-20);
-  background: var(--color-surface);
-  color: inherit;
-  text-decoration: none;
-  transition: transform 0.15s;
-}
-
-.card:hover {
-  transform: translateY(-2px);
-}
-
-.card:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-
-.card__photo {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  aspect-ratio: 341 / 170;
-  background: var(--color-sage);
-}
-
-.card__photo img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.card__menu-mark {
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 32px;
-  color: var(--color-primary);
-}
-
-.card__status {
-  position: absolute;
-  top: 14px;
-  left: 14px;
-}
-
-.card__body {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 20px 24px 24px;
-}
-
-.card__title {
-  margin: 0;
-  font-size: var(--text-h3);
-  font-weight: 700;
-  line-height: 1.4;
-}
-
-.card__meta,
-.card__goal,
-.card__date {
-  margin: 0;
-  font-size: var(--text-label);
-  line-height: var(--leading-body);
-}
-
-.card__goal {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-
-.card__meta,
-.card__date {
-  color: var(--color-muted);
 }
 
 .empty {

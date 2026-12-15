@@ -128,6 +128,13 @@ export const routes = [
     component: () => import('@/views/recipes/RecipeDetailView.vue'),
     meta: { nav: 'explore', title: '기본 레시피' },
   },
+  {
+    // 남의 베이킹 프로필 (OVENOTE-57). Figma에 화면이 없어 v2 · profile '나의 베이킹' 카드 + 연구실 카드로 구성
+    path: '/users/:userId(\\d+)',
+    name: 'user-profile',
+    component: () => import('@/views/users/UserProfileView.vue'),
+    meta: { nav: 'explore', title: '베이킹 프로필' },
+  },
 
   // ---- 아직 화면이 없는 메뉴: 메뉴가 끊기지 않도록 '준비 중' 화면을 연결해 둔다. 화면을 만들면 교체
   {
