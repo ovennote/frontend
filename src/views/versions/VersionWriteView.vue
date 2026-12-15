@@ -21,6 +21,7 @@ import { recipesApi } from '@/api/recipes'
 import { weatherApi } from '@/api/weather'
 import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
+import { forkStartNote } from '@/utils/fork'
 import { fromRecipe, recipeStartNote } from '@/utils/recipe'
 import { hasErrors } from '@/utils/validators'
 import {
@@ -119,6 +120,20 @@ async function startingRecipe() {
   }
 }
 
+// 남의 버전에서 가져온 페이지(OVENOTE-127)의 ver.1: 원본의 재료·과정·굽기만 채운다(증상·사진·별점은 X).
+// 원본이 비공개로 바뀌었거나 지워졌으면(versionId=null·404) 빈 기록으로
+async function forkedRecipe(forkedFrom) {
+  try {
+    if (!forkedFrom.versionId) throw new Error('원본을 볼 수 없음')
+    const original = await versionsApi.getVersion(forkedFrom.versionId)
+    recipeNote.value = forkStartNote(forkedFrom, true)
+    return fromRecipe(original)
+  } catch {
+    recipeNote.value = forkStartNote(forkedFrom, false)
+    return {}
+  }
+}
+
 async function load() {
   resetWeather()
   loading.value = true
@@ -148,7 +163,8 @@ async function load() {
         resetForm(carryOverFrom(await versionsApi.getVersion(last.versionId)))
         carriedFrom.value = last.versionNo
       } else {
-        resetForm({ goal: page.value.goal ?? '', ...(await startingRecipe()) })
+        const preset = page.value.forkedFrom ? await forkedRecipe(page.value.forkedFrom) : await startingRecipe()
+        resetForm({ goal: page.value.goal ?? '', ...preset })
       }
     }
     const [symptomList, myOven] = await Promise.all([
