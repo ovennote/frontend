@@ -278,6 +278,16 @@ watch(
       <!-- Figma: AI와 함께 돌아보기 (분석 전 · 분석 중 · 분석 완료) -->
       <AnalysisPanel :version="version" @answered="onAnswered" @write-next="onWriteNext" />
 
+      <!-- Figma: v2 · record 'AI chat bar' — 내 기록을 보며 몽실이와 이야기 (OVENOTE-109) -->
+      <section v-if="isMine" class="chat-bar" aria-label="몽실이와 이야기하기">
+        <LineIcon class="chat-bar__icon" name="message" :size="22" />
+        <p class="chat-bar__text">현재 대화와 저장된 분석은 별도로 관리돼요.</p>
+        <RouterLink class="chat-bar__fab" :to="{ name: 'ai-baking', query: { versionId: version.versionId } }">
+          <LineIcon name="sparkles" :size="20" />
+          몽실이에게 묻기
+        </RouterLink>
+      </section>
+
       <!-- Figma: v2 · recipe 'Baking conversation' (이 레시피로 나눈 이야기) -->
       <VersionConversation :version="version" />
     </template>
@@ -673,6 +683,65 @@ watch(
 
   .info__headline {
     font-size: 30px;
+  }
+}
+
+/* Figma AI chat bar (1200×76): 아이콘 · 안내 · AI FAB(182×50) */
+.chat-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  padding: 13px 13px 13px 21px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+}
+
+.chat-bar__icon {
+  flex: none;
+  color: var(--color-primary);
+}
+
+.chat-bar__text {
+  flex: 1 1 200px;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-body);
+}
+
+.chat-bar__fab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 182px;
+  min-height: 50px;
+  padding: 0 20px;
+  border-radius: var(--radius-pill);
+  background: var(--color-butter);
+  color: var(--color-ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.chat-bar__fab:hover {
+  filter: brightness(0.97);
+}
+
+.chat-bar__fab:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .chat-bar {
+    border-radius: var(--radius-20);
+    padding: 16px;
+  }
+
+  .chat-bar__fab {
+    width: 100%;
   }
 }
 </style>

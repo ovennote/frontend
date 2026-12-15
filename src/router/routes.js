@@ -135,12 +135,11 @@ export const routes = [
     component: () => import('@/views/users/UserProfileView.vue'),
     meta: { nav: 'explore', title: '베이킹 프로필' },
   },
-
-  // ---- 아직 화면이 없는 메뉴: 메뉴가 끊기지 않도록 '준비 중' 화면을 연결해 둔다. 화면을 만들면 교체
   {
+    // 베이킹 챗봇 (OVENOTE-109). Figma: v2 · chat / 몽실이와 함께 굽는 시간. ?versionId= 내 기록을 보며 이야기
     path: '/ai',
     name: 'ai-baking',
-    component: ComingSoonView,
+    component: () => import('@/views/chat/ChatView.vue'),
     meta: { requiresAuth: true, nav: 'ai', title: 'AI 베이킹' },
   },
   {

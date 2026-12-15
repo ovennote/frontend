@@ -10,6 +10,8 @@ const NO_REFRESH_URLS = [REFRESH_URL, LOGIN_URL]
 
 // 개발 중에는 vite proxy(/api → Django 8000)를 타므로 상대경로로 충분하다
 const baseURL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1'
+// axios를 쓰지 않는 요청(챗봇 SSE는 fetch로 읽는다)도 같은 주소를 쓰도록 내보낸다
+export const API_BASE_URL = baseURL
 
 const client = axios.create({
   baseURL,
@@ -47,6 +49,25 @@ async function refreshAccessToken() {
   return data.accessToken
 }
 
+// 동시에 여러 번 불려도 재발급은 한 번만
+export function refreshAccess() {
+  refreshPromise ??= refreshAccessToken().finally(() => {
+    refreshPromise = null
+  })
+  return refreshPromise
+}
+
+// fetch로 보낸 요청이 401일 때: 재발급하고, refresh 토큰도 만료됐으면 axios 요청과 똑같이 로그아웃 처리
+export async function refreshOrLogout() {
+  try {
+    return await refreshAccess()
+  } catch (error) {
+    tokenStorage.clear()
+    onAuthFailure()
+    throw error
+  }
+}
+
 client.interceptors.response.use(
   (response) => response,
   async (error) => {
@@ -63,10 +84,7 @@ client.interceptors.response.use(
 
     original._retry = true
     try {
-      refreshPromise ??= refreshAccessToken().finally(() => {
-        refreshPromise = null
-      })
-      const access = await refreshPromise
+      const access = await refreshAccess()
       original.headers.Authorization = `Bearer ${access}`
       return client(original)
     } catch (refreshError) {
