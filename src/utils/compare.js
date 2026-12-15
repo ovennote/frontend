@@ -89,8 +89,8 @@ const CONDITION_LABELS = {
   'bake.bakeMinutes': '굽기 시간',
   'bake.restMinutes': '휴지 시간',
   'bake.restType': '휴지 시간',
-  'environment.temperature': '기온',
-  'environment.humidity': '습도',
+  'environment.temperature': '기온·습도',
+  'environment.humidity': '기온·습도',
   steps: '과정',
 }
 

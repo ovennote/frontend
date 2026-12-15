@@ -158,7 +158,7 @@ watch(
               <img v-if="v.thumbnailUrl" :src="v.thumbnailUrl" :alt="`ver.${v.versionNo} 사진`" />
               <span v-else class="photo__empty">
                 <strong>ver.{{ v.versionNo }}</strong>
-                사진 없이 남긴 기록이에요
+                <span class="photo__empty-text">사진 없이 남긴 기록이에요</span>
               </span>
               <span class="photo__label">ver.{{ v.versionNo }} 기록 보기 <LineIcon name="arrow-right" :size="16" /></span>
             </RouterLink>
@@ -521,8 +521,13 @@ watch(
   }
 
   .photo__empty {
-    font-size: 12px;
-    padding: 0 8px;
+    justify-content: flex-start;
+    padding-top: 18px;
+  }
+
+  /* 작은 사진 칸에서는 '기록 보기' 라벨과 겹쳐 설명 문구를 숨긴다 */
+  .photo__empty-text {
+    display: none;
   }
 
   .panel {

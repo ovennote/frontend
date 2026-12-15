@@ -78,6 +78,7 @@ describe('changeSummary', () => {
       '설탕', '휴지 시간',
     ])
     expect(changeSummary(['rating'])).toContain('조건이 같아요')
+    expect(changedConditions(['environment.temperature', 'environment.humidity'])).toEqual(['기온·습도'])
     expect(changeSummary(['bake.ovenTemp', 'rating'])).toBe('오븐 온도만 바뀌어서, 결과 차이를 이 변화의 영향으로 보기 좋아요.')
     expect(changeSummary(['ingredients.설탕', 'bake.restMinutes'])).toBe(
       '설탕과 휴지 시간이 함께 바뀌어, 어느 변수의 영향인지 단정하기는 어려워요.',
