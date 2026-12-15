@@ -192,7 +192,12 @@ watch(
           <h2 class="info__headline">{{ version.goal || `ver.${version.versionNo} 기록` }}</h2>
           <p class="info__meta">
             {{ formatDate(version.createdAt) }} · {{ version.isPublic ? '공개' : '비공개' }}
-            <template v-if="!isMine"> · {{ version.author.nickname }}</template>
+            <template v-if="!isMine">
+              ·
+              <RouterLink class="info__author" :to="{ name: 'user-profile', params: { userId: version.author.userId } }">
+                {{ version.author.nickname }}
+              </RouterLink>
+            </template>
           </p>
 
           <dl class="kv">
@@ -426,6 +431,12 @@ watch(
   margin: 0;
   color: var(--color-muted);
   font-size: var(--text-body);
+}
+
+.info__author {
+  color: inherit;
+  font-weight: 700;
+  text-underline-offset: 3px;
 }
 
 .kv {
