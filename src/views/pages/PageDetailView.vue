@@ -1,5 +1,5 @@
 <!-- 베이킹 페이지 상세 + 관리(수정·삭제). Figma: v2 · series / 나의 초코칩 쿠키 연구 (1440 · 390)
-     버전 기록은 OVENOTE-72에서 연결. 버전 비교는 비교 화면이 생기면 연결한다. -->
+     버전 기록은 OVENOTE-72에서 연결. '버전 나란히 비교'는 OVENOTE-102 비교 화면으로 간다. -->
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -326,8 +326,14 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
           <PillButton @click="router.push({ name: 'version-create', params: { pageId: page.pageId } })">
             새 버전 기록하기
           </PillButton>
-          <!-- 비교 화면이 생기면 연결 -->
-          <PillButton variant="surface" :arrow="false" disabled title="버전이 2개 이상일 때 비교할 수 있어요">
+          <!-- 버전 나란히 비교 (OVENOTE-102): 버전이 2개 이상일 때 -->
+          <PillButton
+            variant="surface"
+            :arrow="false"
+            :disabled="page.versions.length < 2"
+            :title="page.versions.length < 2 ? '버전이 2개 이상일 때 비교할 수 있어요' : undefined"
+            @click="router.push({ name: 'page-compare', params: { pageId: page.pageId } })"
+          >
             버전 나란히 비교
           </PillButton>
         </NoteCard>
