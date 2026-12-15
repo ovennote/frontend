@@ -11,6 +11,7 @@ import LineIcon from '@/components/common/LineIcon.vue'
 import NoteCard from '@/components/common/NoteCard.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
+import ForkAction from '@/components/page/ForkAction.vue'
 import TagPill from '@/components/common/TagPill.vue'
 import { pagesApi } from '@/api/pages'
 import { followApi } from '@/api/follow'
@@ -28,6 +29,7 @@ import {
   validateTitle,
 } from '@/utils/bakingPage'
 import { followButton } from '@/utils/follow'
+import { forkSource, forkTargetVersionId } from '@/utils/fork'
 import { recipeSource } from '@/utils/recipe'
 import { bookmarkButton } from '@/utils/recipeBook'
 import { hasErrors } from '@/utils/validators'
@@ -278,12 +280,30 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
             </RouterLink>
             ({{ recipeSource(page.baseRecipe) }})
           </p>
+          <!-- 남의 버전에서 가져온 페이지면 출처를 남긴다 (OVENOTE-127). 원본을 볼 수 없으면 링크 없이 닉네임만 -->
+          <p v-if="page.forkedFrom" class="overview__meta">
+            가져온 레시피 ·
+            <RouterLink
+              v-if="page.forkedFrom.versionId"
+              class="overview__recipe"
+              :to="{ name: 'version-detail', params: { versionId: page.forkedFrom.versionId } }"
+            >
+              {{ forkSource(page.forkedFrom) }}
+            </RouterLink>
+            <span v-else>{{ forkSource(page.forkedFrom) }}</span>
+          </p>
           <p v-if="savedMessage" class="saved" role="status">{{ savedMessage }}</p>
           <div v-if="isOwner" class="actions">
             <PillButton variant="surface" :arrow="false" @click="startEdit">페이지 수정</PillButton>
             <PillButton variant="surface" :arrow="false" :loading="deleting" @click="onDelete">페이지 삭제</PillButton>
           </div>
           <p v-if="deleteError" class="error" role="alert">{{ deleteError }}</p>
+          <!-- Figma: v2 · recipe 'Recipe actions' — 가져오기가 위, 북마크·팔로우가 아래 -->
+          <ForkAction
+            v-if="!isOwner && forkTargetVersionId(page)"
+            :version-id="forkTargetVersionId(page)"
+            :author-nickname="page.author.nickname"
+          />
           <div v-if="!isOwner" class="actions bookmark">
             <PillButton
               :variant="page.isBookmarked ? 'butter' : 'surface'"

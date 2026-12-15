@@ -11,6 +11,7 @@ import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
 import AnalysisPanel from '@/components/version/AnalysisPanel.vue'
+import ForkAction from '@/components/page/ForkAction.vue'
 import VersionConversation from '@/components/version/VersionConversation.vue'
 import { versionsApi } from '@/api/versions'
 import { parseApiError } from '@/utils/apiErrors'
@@ -265,6 +266,14 @@ watch(
           <p v-if="actionError" class="error" role="alert">{{ actionError }}</p>
         </section>
       </div>
+
+      <!-- Figma: v2 · publiccookie '이 작은 시도에서 시작해볼까요?' — 남의 공개 기록에서 내 레시피로 가져오기 -->
+      <ForkAction
+        v-if="!isMine && version.isPublic"
+        layout="card"
+        :version-id="version.versionId"
+        :author-nickname="version.author.nickname"
+      />
 
       <!-- Figma: AI와 함께 돌아보기 (분석 전 · 분석 중 · 분석 완료) -->
       <AnalysisPanel :version="version" @answered="onAnswered" @write-next="onWriteNext" />

@@ -18,6 +18,10 @@ export const versionsApi = {
 
   deleteVersion: (versionId) => client.delete(`/versions/${versionId}/`),
 
+  // 남의 공개 버전에서 내 새 페이지를 만든다 (명세 12장) → PageDetail. ver.1은 화면이 원본으로 채워 쓴다
+  fork: (versionId, title) =>
+    client.post(`/versions/${versionId}/fork/`, title ? { title } : {}).then((r) => r.data),
+
   // 글을 쓰기 전에 먼저 올린다 → [{ imageId, url }]. 받은 imageId를 imageIds로 보내면 글에 붙는다
   uploadImages: (files) => {
     const body = new FormData()
