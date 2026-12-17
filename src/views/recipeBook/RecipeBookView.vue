@@ -1,5 +1,5 @@
-<!-- 나만의 레시피북: 완성 레시피 · 북마크. Figma: v2 · book / 나만의 레시피북 (1440 · 390)
-     'AI 분석 이력' 탭과 '최근 AI 분석 노트'는 AI 분석 결과 저장(API 명세 8장)이 생긴 뒤에 붙인다. -->
+<!-- 나만의 레시피북: 완성 레시피 · 북마크 · AI 분석 이력. Figma: v2 · book / 나만의 레시피북 (1440 · 390)
+     완성 레시피·북마크 탭 아래에는 '최근 AI 분석 노트'(최근 2개)를 보여 준다. -->
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -10,7 +10,17 @@ import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
 import { recipeBookApi } from '@/api/recipeBook'
-import { RECIPE_BOOK_TABS, emptyState, findTab, normalizeTab, recipeCard, tabLabel } from '@/utils/recipeBook'
+import {
+  ANALYSES_TAB,
+  RECENT_NOTES_SIZE,
+  RECIPE_BOOK_TABS,
+  analysisNote,
+  emptyState,
+  findTab,
+  normalizeTab,
+  recipeCard,
+  tabLabel,
+} from '@/utils/recipeBook'
 
 const PAGE_SIZE = 12
 
@@ -29,7 +39,37 @@ const loading = ref(true)
 const loadingMore = ref(false)
 const error = ref('')
 
-const cards = computed(() => items.value.map((item) => ({ item, card: recipeCard(item) })))
+const isAnalyses = computed(() => tab.value === ANALYSES_TAB)
+const cards = computed(() =>
+  isAnalyses.value ? [] : items.value.map((item) => ({ item, card: recipeCard(item) })),
+)
+const notes = computed(() =>
+  isAnalyses.value ? items.value.map((item) => ({ item, note: analysisNote(item) })) : [],
+)
+
+// '최근 AI 분석 노트': 한 번만 불러 두고, 실패하면 영역을 숨긴다(본문 목록과 상관없는 덤 영역)
+const recent = ref(null)
+const recentNotes = computed(() => (recent.value?.items ?? []).map((item) => ({ item, note: analysisNote(item) })))
+
+async function loadRecent() {
+  if (recent.value) return
+  try {
+    recent.value = await recipeBookApi.analyses({ size: RECENT_NOTES_SIZE })
+  } catch {
+    recent.value = { items: [], total: 0 }
+  }
+}
+
+// AI 분석 이력 탭으로 바로 들어오면 완성 레시피·북마크 개수를 따로 받아 온다
+async function loadCounts() {
+  if (counts.value) return
+  try {
+    const data = await recipeBookApi.list({ size: 1 })
+    counts.value = { completedCount: data.completedCount, bookmarkCount: data.bookmarkCount }
+  } catch {
+    // 개수 없이 탭 이름만 보여 준다
+  }
+}
 
 let requestId = 0 // 탭을 빨리 바꿔도 마지막 요청 결과만 보이게
 
@@ -40,9 +80,11 @@ async function load({ more = false } = {}) {
   else loading.value = true
   error.value = ''
   try {
-    const data = await recipeBookApi.list({ tab: tab.value, page: nextPage, size: PAGE_SIZE })
+    const data = isAnalyses.value
+      ? await recipeBookApi.analyses({ page: nextPage, size: PAGE_SIZE })
+      : await recipeBookApi.list({ tab: tab.value, page: nextPage, size: PAGE_SIZE })
     if (id !== requestId) return
-    counts.value = { completedCount: data.completedCount, bookmarkCount: data.bookmarkCount }
+    if (!isAnalyses.value) counts.value = { completedCount: data.completedCount, bookmarkCount: data.bookmarkCount }
     items.value = more ? [...items.value, ...data.items] : data.items
     total.value = data.total
     page.value = data.page
@@ -62,7 +104,15 @@ function selectTab(value) {
   router.replace({ query: { ...route.query, tab: value === RECIPE_BOOK_TABS[0].value ? undefined : value } })
 }
 
-watch(tab, () => load(), { immediate: true })
+watch(
+  tab,
+  () => {
+    load()
+    if (isAnalyses.value) loadCounts()
+    else loadRecent()
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -83,7 +133,6 @@ watch(tab, () => load(), { immediate: true })
       >
         {{ tabLabel(t, counts) }}
       </TagPill>
-      <TagPill as="button" disabled title="AI 분석 결과가 저장되면 여기서 모아 볼 수 있어요">AI 분석 이력</TagPill>
       <RouterLink class="book__link-tag" :to="{ name: 'lab' }">내 페이지</RouterLink>
     </div>
 
@@ -97,10 +146,53 @@ watch(tab, () => load(), { immediate: true })
         <img class="empty__character" :src="cookieFirst" alt="" />
         <p class="empty__title">{{ empty.title }}</p>
         <p class="empty__lead">{{ empty.lead }}</p>
-        <PillButton v-if="tab === 'completed'" variant="surface" @click="router.push({ name: 'lab' })">
+        <PillButton v-if="tab !== 'bookmarks'" variant="surface" @click="router.push({ name: 'lab' })">
           나의 연구실로 가기
         </PillButton>
       </div>
+
+      <template v-else-if="isAnalyses">
+        <ul class="notes">
+          <li v-for="{ item, note } in notes" :key="item.analysisId">
+            <RouterLink class="note" :to="{ name: 'version-detail', params: { versionId: item.versionId } }">
+              <div v-if="note.photo" class="note__photo">
+                <img :src="note.photo" alt="" />
+              </div>
+              <div class="note__body">
+                <p class="note__title">
+                  <span>{{ note.title }}</span>
+                  <TagPill v-if="note.isGuess" tone="butter">추정</TagPill>
+                </p>
+                <dl class="note__facts">
+                  <div v-if="note.cause" class="note__fact">
+                    <dt><TagPill>원인</TagPill></dt>
+                    <dd>{{ note.cause }}</dd>
+                  </div>
+                  <div v-if="note.improvements.length" class="note__fact">
+                    <dt><TagPill tone="sage">개선</TagPill></dt>
+                    <dd>
+                      <ul class="note__list">
+                        <li v-for="(line, i) in note.improvements" :key="i">{{ line }}</li>
+                      </ul>
+                    </dd>
+                  </div>
+                </dl>
+                <p class="note__meta">{{ note.meta }}</p>
+              </div>
+            </RouterLink>
+          </li>
+        </ul>
+        <PillButton
+          v-if="items.length < total"
+          class="recipes__more"
+          variant="surface"
+          :arrow="false"
+          :loading="loadingMore"
+          @click="load({ more: true })"
+        >
+          더 보기
+        </PillButton>
+      </template>
 
       <template v-else>
         <ul class="cards">
@@ -149,6 +241,22 @@ watch(tab, () => load(), { immediate: true })
         </PillButton>
       </template>
     </section>
+
+    <!-- Figma '최근 AI 분석 노트': 분석이 하나도 없으면 영역을 숨긴다 -->
+    <section v-if="!isAnalyses && recentNotes.length" class="recent" aria-labelledby="recent-title">
+      <h2 id="recent-title" class="recent__title">최근 AI 분석 노트</h2>
+      <ul class="recent__list">
+        <li v-for="{ item, note } in recentNotes" :key="item.analysisId">
+          <RouterLink class="recent__item" :to="{ name: 'version-detail', params: { versionId: item.versionId } }">
+            <span class="recent__heading">{{ note.heading }}</span>
+            <span class="recent__meta">{{ note.meta }}</span>
+          </RouterLink>
+        </li>
+      </ul>
+      <button v-if="recent.total > recentNotes.length" type="button" class="recent__all" @click="selectTab(ANALYSES_TAB)">
+        AI 분석 이력 모두 보기
+      </button>
+    </section>
   </main>
 </template>
 
@@ -167,11 +275,6 @@ watch(tab, () => load(), { immediate: true })
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.book__tabs :deep(button:disabled) {
-  cursor: not-allowed;
-  opacity: 0.55;
 }
 
 .book__link-tag {
@@ -390,6 +493,184 @@ watch(tab, () => load(), { immediate: true })
   color: var(--color-red);
 }
 
+/* AI 분석 이력: 한 줄에 한 장, 사진은 있을 때만 왼쪽에 */
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note {
+  display: flex;
+  gap: var(--space-24);
+  padding: 22px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-20);
+  background: var(--color-surface);
+  color: inherit;
+  text-decoration: none;
+}
+
+.note:hover {
+  border-color: var(--color-primary);
+}
+
+.note:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.note__photo {
+  position: relative;
+  flex: none;
+  width: 160px;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-12);
+  background: var(--color-sage);
+}
+
+.note__photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.note__body {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.note__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--text-h3);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.note__facts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+
+.note__fact {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.note__fact dt {
+  flex: none;
+}
+
+.note__facts dd {
+  margin: 0;
+  padding-top: 6px;
+  font-size: var(--text-label);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.note__list {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.note__meta {
+  margin: 0;
+  font-size: var(--text-label);
+  color: var(--color-muted);
+}
+
+/* Figma '최근 AI 분석 노트' 1200×217: 안쪽 여백 25, 제목 아래로 노트 2줄 */
+.recent {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 25px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-20);
+  background: var(--color-surface);
+}
+
+.recent__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 24px;
+  line-height: 1.35;
+}
+
+.recent__list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recent__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.recent__item:hover .recent__heading {
+  color: var(--color-primary);
+}
+
+.recent__item:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.recent__heading {
+  font-size: var(--text-h3);
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.recent__meta {
+  font-size: var(--text-label);
+  color: var(--color-muted);
+}
+
+.recent__all {
+  align-self: flex-start;
+  min-height: var(--touch-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: var(--text-label);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.recent__all:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 @media (max-width: 1199px) {
   .cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -403,6 +684,16 @@ watch(tab, () => load(), { immediate: true })
 
   .recipes__title {
     font-size: 26px;
+  }
+
+  .note {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .note__photo {
+    width: 100%;
+    aspect-ratio: 16 / 9;
   }
 }
 </style>
