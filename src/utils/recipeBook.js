@@ -1,10 +1,16 @@
 // 나만의 레시피북 표시 규칙. Figma: v2 · book / 나만의 레시피북
-import { statusLabel } from './bakingPage'
+import { formatDate, statusLabel } from './bakingPage'
 
+// 'AI 분석 이력'은 Figma 'Tag / AI 분석 이력'처럼 개수를 붙이지 않는다
 export const RECIPE_BOOK_TABS = [
   { value: 'completed', label: '완성 레시피', countKey: 'completedCount', title: '오래 간직할 나의 레시피' },
   { value: 'bookmarks', label: '북마크', countKey: 'bookmarkCount', title: '다시 꺼내 볼 레시피' },
+  { value: 'analyses', label: 'AI 분석 이력', countKey: null, title: '지난 AI 분석 노트' },
 ]
+
+export const ANALYSES_TAB = 'analyses'
+// 완성 레시피·북마크 탭 아래 '최근 AI 분석 노트'에 보이는 개수 (Figma 2개)
+export const RECENT_NOTES_SIZE = 2
 
 export const DEFAULT_TAB = RECIPE_BOOK_TABS[0].value
 
@@ -58,6 +64,12 @@ export function recipeCard(item) {
 }
 
 export function emptyState(tab) {
+  if (normalizeTab(tab) === ANALYSES_TAB) {
+    return {
+      title: '아직 AI 분석 기록이 없어요.',
+      lead: "내 버전 기록에서 'AI 분석 요청하기'를 누르면 결과가 여기에 모여요.",
+    }
+  }
   if (normalizeTab(tab) === 'bookmarks') {
     return {
       title: '아직 북마크한 레시피가 없어요.',
@@ -75,4 +87,24 @@ export function bookmarkButton(isBookmarked) {
   return isBookmarked
     ? { label: '북마크 해제', ariaLabel: '북마크에서 빼기' }
     : { label: '북마크에 저장', ariaLabel: '레시피북 북마크에 저장' }
+}
+
+// AI 분석 노트 한 줄. Figma '최근 AI 분석 노트':
+//   '초코칩 쿠키 ver.3 · 휴지 시간 바꾸기' / '2026.12.10 · 저장된 결과'
+export function analysisNote(item) {
+  const improvements = (item.improvements ?? []).map((line) => line.trim()).filter(Boolean)
+  const cause = (item.cause ?? '').trim()
+  const title = `${item.pageTitle} ver.${item.versionNo}`
+  const summary = improvements[0] || cause
+  return {
+    title,
+    heading: summary ? `${title} · ${summary}` : title,
+    cause,
+    improvements,
+    isGuess: Boolean(item.isGuess),
+    meta: [formatDate(item.createdAt), item.analysisStale ? '글이 바뀌어 다시 분석할 수 있어요' : '저장된 결과']
+      .filter(Boolean)
+      .join(' · '),
+    photo: item.thumbnailUrl || '',
+  }
 }

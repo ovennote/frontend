@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   RECIPE_BOOK_TABS,
+  analysisNote,
   bookmarkButton,
   emptyState,
   findTab,
@@ -82,5 +83,47 @@ describe('recipeBook utils', () => {
     expect(emptyState('bookmarks').title).toBe('아직 북마크한 레시피가 없어요.')
     expect(bookmarkButton(false).label).toBe('북마크에 저장')
     expect(bookmarkButton(true).label).toBe('북마크 해제')
+  })
+
+  it('AI 분석 이력 탭: 개수 없이 이름만, 빈 화면 안내', () => {
+    expect(normalizeTab('analyses')).toBe('analyses')
+    expect(findTab('analyses').title).toBe('지난 AI 분석 노트')
+    expect(tabLabel(RECIPE_BOOK_TABS[2], { completedCount: 3, bookmarkCount: 8 })).toBe('AI 분석 이력')
+    expect(emptyState('analyses').title).toBe('아직 AI 분석 기록이 없어요.')
+  })
+
+  it('AI 분석 노트: Figma처럼 제목 · 첫 개선, 날짜 · 상태', () => {
+    const note = analysisNote({
+      pageTitle: '초코칩 쿠키',
+      versionNo: 3,
+      cause: ' 휴지가 짧아 퍼짐 ',
+      improvements: [' 휴지 시간 바꾸기 ', ''],
+      isGuess: false,
+      analysisStale: false,
+      thumbnailUrl: null,
+      createdAt: '2026-12-10T09:00:00+09:00',
+    })
+    expect(note.heading).toBe('초코칩 쿠키 ver.3 · 휴지 시간 바꾸기')
+    expect(note.cause).toBe('휴지가 짧아 퍼짐')
+    expect(note.improvements).toEqual(['휴지 시간 바꾸기'])
+    expect(note.meta).toBe('2026.12.10 · 저장된 결과')
+    expect(note.photo).toBe('')
+  })
+
+  it('AI 분석 노트: 개선이 없으면 원인, 글이 바뀌면 다시 분석 안내, 추정 표시', () => {
+    const note = analysisNote({
+      pageTitle: '마카롱',
+      versionNo: 4,
+      cause: '건조 시간과 속 빔',
+      improvements: [],
+      isGuess: true,
+      analysisStale: true,
+      thumbnailUrl: 'http://x/a.jpg',
+      createdAt: '2026-12-11T09:00:00+09:00',
+    })
+    expect(note.heading).toBe('마카롱 ver.4 · 건조 시간과 속 빔')
+    expect(note.isGuess).toBe(true)
+    expect(note.meta).toBe('2026.12.11 · 글이 바뀌어 다시 분석할 수 있어요')
+    expect(note.photo).toBe('http://x/a.jpg')
   })
 })
