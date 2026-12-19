@@ -16,11 +16,13 @@ import { analysisApi } from '@/api/analysis'
 import {
   MAX_ANSWER_LENGTH,
   analysisErrorMessage,
+  analysisPhotos,
   cleanAnswers,
   evidenceLines,
   existingAnalysisFrom,
   panelState,
   recommendationCards,
+  requestPhotoHint,
 } from '@/utils/analysis'
 
 const props = defineProps({
@@ -56,6 +58,8 @@ const state = computed(() =>
 )
 const evidence = computed(() => evidenceLines(props.version, analysis.value))
 const recommendations = computed(() => recommendationCards(analysis.value))
+const photos = computed(() => analysisPhotos(analysis.value))
+const photoHint = computed(() => requestPhotoHint(props.version))
 
 function showResult(result) {
   analysis.value = result
@@ -113,6 +117,7 @@ async function onAnswer() {
         <h2 id="ai-title" class="ai__title">AI와 함께 돌아보기</h2>
         <p>지금 남긴 기록을 바탕으로 다음 시도의 힌트를 받아보세요.</p>
         <p class="muted">버튼을 누르면 AI 분석을 시작해요. 분석 결과는 이 기록에 저장돼요.</p>
+        <p class="muted ai__photo-hint"><LineIcon name="image" :size="18" /> {{ photoHint }}</p>
         <PillButton @click="onRequest">AI 분석 요청하기</PillButton>
         <p v-if="errorMessage" class="ai__error" role="alert">{{ errorMessage }}</p>
       </div>
@@ -181,6 +186,12 @@ async function onAnswer() {
             </li>
           </ul>
           <p v-else class="result__sub">기록 내용만으로 분석했어요.</p>
+          <!-- AI가 함께 본 완성 사진 (OVENOTE-93). 없으면 숨김 -->
+          <ul v-if="photos.length" class="result__photos" aria-label="AI가 함께 본 사진">
+            <li v-for="(photo, i) in photos" :key="photo.imageId">
+              <img :src="photo.url" :alt="`AI가 함께 본 완성 사진 ${i + 1}`" loading="lazy" />
+            </li>
+          </ul>
         </div>
         <div class="result__block result__block--next">
           <h3 class="result__label"><LineIcon name="lightbulb" :size="24" /> 다음 시도 제안</h3>
@@ -403,6 +414,30 @@ async function onAnswer() {
   margin: 0;
   font-size: 20px;
   line-height: 1.35;
+}
+
+.ai__photo-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.result__photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.result__photos img {
+  display: block;
+  width: 72px;
+  height: 72px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  object-fit: cover;
 }
 
 .result__list {

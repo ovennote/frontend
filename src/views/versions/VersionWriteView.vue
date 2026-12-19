@@ -20,6 +20,7 @@ import { versionsApi } from '@/api/versions'
 import { recipesApi } from '@/api/recipes'
 import { weatherApi } from '@/api/weather'
 import { useAuthStore } from '@/stores/auth'
+import { AI_PHOTO_COUNT } from '@/utils/analysis'
 import { parseApiError } from '@/utils/apiErrors'
 import { forkStartNote } from '@/utils/fork'
 import { fromRecipe, recipeStartNote } from '@/utils/recipe'
@@ -699,7 +700,7 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
                 />
               </div>
               <p v-if="errors.images" class="field-error" role="alert">{{ errors.images }}</p>
-              <p v-else class="note">JPG, PNG · 한 장에 10MB까지. 앞의 3장은 AI 분석에 쓰여요.</p>
+              <p v-else class="note">JPG, PNG · 한 장에 10MB까지. 앞의 {{ AI_PHOTO_COUNT }}장은 AI 분석 때 함께 봐요.</p>
             </fieldset>
 
             <fieldset class="group">
