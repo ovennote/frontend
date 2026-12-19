@@ -36,6 +36,7 @@ const PATHS = {
   bookmark: ['M6.5 3.5h11V21L12 17l-5.5 4V3.5Z'],
   'check-circle': ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'm8 12.5 2.8 2.8L16.5 9.5'],
   lightbulb: ['M9 18h6', 'M10 21h4', 'M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3Z'],
+  image: ['M4 5h16v14H4V5Z', 'M8.5 10.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z', 'm4 17 5-5 4 4 2.5-2.5L20 18'],
 }
 
 const paths = computed(() => PATHS[props.name] ?? [])
