@@ -10,4 +10,7 @@ export const recipesApi = {
 
   // RecipeDetail: 재료·과정·굽기는 버전 작성과 같은 모양
   get: (recipeId) => client.get(`/recipes/${recipeId}/`).then((r) => r.data),
+
+  // 로그인 필요. { items: [RecipeSummary + difficulty + reason] } — 내 실패·실력에 맞춘 순서 (OVENOTE-110)
+  recommended: ({ size = 4 } = {}) => client.get('/recipes/recommended/', { params: { size } }).then((r) => r.data),
 }

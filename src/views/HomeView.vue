@@ -1,11 +1,13 @@
 <!-- 메인 홈 자리. 실제 홈은 Figma 'v2 · home / 메인 홈' 기준으로 별도 작업에서 구현한다.
-     메뉴 이동은 상단 메뉴·하단 탭바(OVENOTE-151)로 하므로 여기엔 시작하기 안내만 둔다 -->
+     메뉴 이동은 상단 메뉴·하단 탭바(OVENOTE-151)로 하므로 여기엔 시작하기 안내만 둔다.
+     로그인하면 맞춤 레시피 추천(OVENOTE-111)을 보여 준다 -->
 <script setup>
 import { useRouter } from 'vue-router'
 
 import cookieWelcome from '@/assets/images/characters/cookie/welcome.png'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
+import RecommendedRecipes from '@/components/recipe/RecommendedRecipes.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -28,6 +30,7 @@ const router = useRouter()
         <PillButton variant="surface" :arrow="false" @click="router.push({ name: 'signup' })">회원가입</PillButton>
       </template>
     </section>
+    <RecommendedRecipes v-if="auth.isLoggedIn" />
   </main>
 </template>
 

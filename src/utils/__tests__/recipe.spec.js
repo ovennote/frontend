@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  difficultyLabel,
   fromRecipe,
   parseRecipeQuery,
   recipeBakeLines,
@@ -11,6 +12,7 @@ import {
   recipeResultsTitle,
   recipeSource,
   recipeStartNote,
+  recommendReasons,
   safeSourceUrl,
   startRecipeLocation,
   toRecipeQuery,
@@ -181,5 +183,25 @@ describe('출처 링크·시작 이동', () => {
 
   it('새 페이지 만들기로 레시피 번호를 넘긴다', () => {
     expect(startRecipeLocation(youtube)).toEqual({ name: 'page-create', query: { recipeId: '7' } })
+  })
+})
+
+describe('맞춤 레시피 추천 (OVENOTE-111)', () => {
+  it('난이도 이름', () => {
+    expect(difficultyLabel('easy')).toBe('쉬움')
+    expect(difficultyLabel('normal')).toBe('보통')
+    expect(difficultyLabel('hard')).toBe('어려움')
+    expect(difficultyLabel('')).toBe('')
+    expect(difficultyLabel(undefined)).toBe('')
+  })
+
+  it('추천 이유를 줄마다 나눈다', () => {
+    expect(recommendReasons('피에 없음을 줄이는 마카로나주 연습 · 지금 실력에 맞는 보통 난이도')).toEqual([
+      '피에 없음을 줄이는 마카로나주 연습',
+      '지금 실력에 맞는 보통 난이도',
+    ])
+    expect(recommendReasons('새로 도전해 볼 쉬운 레시피')).toEqual(['새로 도전해 볼 쉬운 레시피'])
+    expect(recommendReasons('')).toEqual([])
+    expect(recommendReasons(null)).toEqual([])
   })
 })

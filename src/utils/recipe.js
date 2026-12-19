@@ -121,3 +121,27 @@ export function safeSourceUrl(url) {
 export function startRecipeLocation(recipe) {
   return { name: 'page-create', query: { recipeId: String(recipe.recipeId) } }
 }
+
+// ---- 맞춤 레시피 추천 (OVENOTE-111) ----
+
+export const RECOMMEND_SIZE = 4
+
+export const RECIPE_DIFFICULTY = {
+  easy: '쉬움',
+  normal: '보통',
+  hard: '어려움',
+}
+
+// 'easy' → '쉬움'. 모르는 값은 표시하지 않는다
+export function difficultyLabel(level) {
+  return RECIPE_DIFFICULTY[level] ?? ''
+}
+
+// 서버의 추천 이유 '피에 없음을 줄이는 마카로나주 연습 · 지금 실력에 맞는 보통 난이도' → 두 줄로 나눠 보여 준다
+export function recommendReasons(reason) {
+  if (typeof reason !== 'string') return []
+  return reason
+    .split('·')
+    .map((part) => part.trim())
+    .filter(Boolean)
+}
