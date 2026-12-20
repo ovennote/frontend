@@ -1,7 +1,8 @@
 <!-- 버전 나란히 비교 (OVENOTE-102). API 명세 9장 GET /pages/{pageId}/compare/
      Figma: v2 · compare / 작은 변화, 나란히 비교하기 (1440 · 390)
      기준·비교 버전 두 개를 고르면 주소(?base&target)에 남기고, 서버가 준 바뀐 칸(diffFields)을 강조한다.
-     Figma의 '목표 달성'(AI 점수)은 사용자 별점으로 바뀌어(명세 v0.2) '별점'·'별점 추이'로 보여 준다. -->
+     Figma의 '목표 달성'(AI 점수)은 사용자 별점으로 바뀌어(명세 v0.2) '별점'·'별점 추이'로 보여 준다.
+     아래에 시리즈 전체 AI 비교 분석(명세 8-2, OVENOTE-159)을 붙였다. -->
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -12,6 +13,7 @@ import BaseField from '@/components/common/BaseField.vue'
 import LineIcon from '@/components/common/LineIcon.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
+import AiComparisonPanel from '@/components/page/AiComparisonPanel.vue'
 import { pagesApi } from '@/api/pages'
 import { useAuthStore } from '@/stores/auth'
 import { formatDate } from '@/utils/bakingPage'
@@ -213,6 +215,9 @@ watch(
               </li>
             </ol>
           </section>
+
+          <!-- AI 비교 분석 (OVENOTE-159, 명세 8-2): 고른 두 버전이 아니라 시리즈의 모든 버전 -->
+          <AiComparisonPanel v-if="isOwner || page.comparison" :page="page" :is-owner="isOwner" />
 
           <div v-if="isOwner" class="actions">
             <PillButton @click="router.push({ name: 'version-create', params: { pageId: page.pageId } })">
