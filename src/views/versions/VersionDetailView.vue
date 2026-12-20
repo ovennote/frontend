@@ -11,6 +11,7 @@ import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
 import AnalysisPanel from '@/components/version/AnalysisPanel.vue'
+import SimilarFailures from '@/components/version/SimilarFailures.vue'
 import ForkAction from '@/components/page/ForkAction.vue'
 import VersionConversation from '@/components/version/VersionConversation.vue'
 import { versionsApi } from '@/api/versions'
@@ -277,6 +278,9 @@ watch(
 
       <!-- Figma: AI와 함께 돌아보기 (분석 전 · 분석 중 · 분석 완료) -->
       <AnalysisPanel :version="version" @answered="onAnswered" @write-next="onWriteNext" />
+
+      <!-- 나와 비슷한 실패 (OVENOTE-157, API 명세 11장) — 내 기록에서만 -->
+      <SimilarFailures v-if="isMine" :version-id="version.versionId" />
 
       <!-- Figma: v2 · record 'AI chat bar' — 내 기록을 보며 몽실이와 이야기 (OVENOTE-109) -->
       <section v-if="isMine" class="chat-bar" aria-label="몽실이와 이야기하기">
