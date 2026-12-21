@@ -1,6 +1,8 @@
 <!-- 상단 메뉴(GNB). Figma: OVENOTE / GNB / Desktop(76px) · Tablet(64px) · Mobile(60px)
      Desktop: 로고 · 메뉴 5개 · 검색 | 기록하기 | 내 정보
-     Tablet·Mobile: 메뉴를 접어 '메뉴' 버튼으로 펼친다 (Figma 가이드: 태블릿은 메뉴 축약) -->
+     Tablet·Mobile: 메뉴를 접어 '메뉴' 버튼으로 펼친다 (Figma 가이드: 태블릿은 메뉴 축약)
+     OVENOTE-167: '레시피 탐색'에 마우스를 올리거나 포커스하면 아래로 서브 메뉴 줄(전체 사용자 기록 · 팔로잉 기록 · 기본 레시피).
+     펼침 메뉴에서는 레시피 탐색 아래에 들여 쓴다. -->
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -8,12 +10,36 @@ import { useRoute } from 'vue-router'
 import LineIcon from '@/components/common/LineIcon.vue'
 import OvenoteLogo from '@/components/common/OvenoteLogo.vue'
 import { useAuthStore } from '@/stores/auth'
-import { NAV_ITEMS, WRITE_ITEM, activeNavKey } from '@/utils/nav'
+import { EXPLORE_SUB_ITEMS, NAV_ITEMS, WRITE_ITEM, activeExploreSub, activeNavKey, exploreSubLink } from '@/utils/nav'
 
 const route = useRoute()
 const auth = useAuthStore()
 
 const active = computed(() => activeNavKey(route))
+const activeSub = computed(() => activeExploreSub(route))
+const subLinks = computed(() =>
+  EXPLORE_SUB_ITEMS.map((item) => ({ ...item, to: exploreSubLink(item.key, route) })),
+)
+
+// 서브 메뉴 줄은 헤더 전체 폭. 항목은 '레시피 탐색' 글자 아래부터 시작하게 그 위치를 잰다
+const subOffset = ref(0)
+const subOpen = ref(false)
+let closeTimer = null
+function openSub(event) {
+  clearTimeout(closeTimer)
+  const item = event.currentTarget.querySelector('.gnb__nav-item')
+  if (item) subOffset.value = item.getBoundingClientRect().left
+  subOpen.value = true
+}
+// 메뉴에서 서브 줄로 마우스를 옮기는 사이 닫히지 않게 조금 기다린다
+function closeSub() {
+  clearTimeout(closeTimer)
+  closeTimer = setTimeout(() => (subOpen.value = false), 150)
+}
+function onSubFocusOut(event) {
+  if (!event.currentTarget.contains(event.relatedTarget)) closeSub()
+}
+watch(() => route.fullPath, () => (subOpen.value = false))
 const accountLink = computed(() =>
   auth.isLoggedIn
     ? { to: { name: 'profile' }, label: '내 베이킹 프로필' }
@@ -24,10 +50,16 @@ const menuOpen = ref(false)
 watch(() => route.fullPath, () => (menuOpen.value = false))
 
 function onKeydown(event) {
-  if (event.key === 'Escape') menuOpen.value = false
+  if (event.key === 'Escape') {
+    menuOpen.value = false
+    subOpen.value = false
+  }
 }
 onMounted(() => window.addEventListener('keydown', onKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKeydown)
+  clearTimeout(closeTimer)
+})
 </script>
 
 <template>
@@ -39,16 +71,50 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       </RouterLink>
 
       <nav class="gnb__nav" aria-label="주요 메뉴">
-        <RouterLink
-          v-for="item in NAV_ITEMS"
-          :key="item.key"
-          class="gnb__nav-item"
-          :class="{ 'gnb__nav-item--active': active === item.key }"
-          :to="item.to"
-          :aria-current="active === item.key ? 'page' : undefined"
-        >
-          {{ item.label }}
-        </RouterLink>
+        <template v-for="item in NAV_ITEMS" :key="item.key">
+          <!-- 레시피 탐색: 마우스를 올리면(포커스 포함) 서브 메뉴 -->
+          <div
+            v-if="item.key === 'explore'"
+            class="gnb__group"
+            @mouseenter="openSub"
+            @mouseleave="closeSub"
+            @focusin="openSub"
+            @focusout="onSubFocusOut"
+          >
+            <RouterLink
+              class="gnb__nav-item"
+              :class="{ 'gnb__nav-item--active': active === item.key }"
+              :to="item.to"
+              :aria-current="active === item.key ? 'page' : undefined"
+            >
+              {{ item.label }}
+              <LineIcon class="gnb__caret" :class="{ 'gnb__caret--open': subOpen }" name="chevron-down" :size="14" />
+            </RouterLink>
+            <div class="gnb__sub" :class="{ 'gnb__sub--open': subOpen }">
+              <ul class="gnb__sub-inner" :style="{ paddingLeft: `${subOffset}px` }" aria-label="레시피 탐색 메뉴">
+                <li v-for="sub in subLinks" :key="sub.key">
+                  <RouterLink
+                    class="gnb__sub-item"
+                    :class="{ 'gnb__sub-item--active': activeSub === sub.key }"
+                    :to="sub.to"
+                    :aria-current="activeSub === sub.key ? 'page' : undefined"
+                  >
+                    {{ sub.label }}
+                  </RouterLink>
+                </li>
+              </ul>
+            </div>
+          </div>
+          <RouterLink
+            v-else
+            class="gnb__nav-item"
+            :class="{ 'gnb__nav-item--active': active === item.key }"
+            :to="item.to"
+            :aria-current="active === item.key ? 'page' : undefined"
+          >
+            {{ item.label }}
+          </RouterLink>
+        </template>
       </nav>
 
       <div class="gnb__actions">
@@ -79,16 +145,28 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
     <!-- Tablet·Mobile 펼침 메뉴 -->
     <nav v-show="menuOpen" id="gnb-menu" class="gnb__panel" aria-label="전체 메뉴">
-      <RouterLink
-        v-for="item in NAV_ITEMS"
-        :key="item.key"
-        class="gnb__panel-item"
-        :class="{ 'gnb__panel-item--active': active === item.key }"
-        :to="item.to"
-        :aria-current="active === item.key ? 'page' : undefined"
-      >
-        {{ item.label }}
-      </RouterLink>
+      <template v-for="item in NAV_ITEMS" :key="item.key">
+        <RouterLink
+          class="gnb__panel-item"
+          :class="{ 'gnb__panel-item--active': active === item.key && !activeSub }"
+          :to="item.to"
+          :aria-current="active === item.key && !activeSub ? 'page' : undefined"
+        >
+          {{ item.label }}
+        </RouterLink>
+        <template v-if="item.key === 'explore'">
+          <RouterLink
+            v-for="sub in subLinks"
+            :key="sub.key"
+            class="gnb__panel-item gnb__panel-item--sub"
+            :class="{ 'gnb__panel-item--active': activeSub === sub.key }"
+            :to="sub.to"
+            :aria-current="activeSub === sub.key ? 'page' : undefined"
+          >
+            {{ sub.label }}
+          </RouterLink>
+        </template>
+      </template>
       <RouterLink class="gnb__panel-item" :to="accountLink.to">{{ accountLink.label }}</RouterLink>
     </nav>
   </header>
@@ -168,6 +246,92 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
 .gnb__nav-item--active::after,
 .gnb__nav-item:hover::after {
+  background: var(--color-butter);
+}
+
+/* 레시피 탐색 서브 메뉴 (OVENOTE-167): 헤더 높이만큼 늘려, 아래 서브 줄로 마우스를 옮겨도 이어지게 */
+.gnb__nav {
+  align-self: stretch;
+}
+
+.gnb__group {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+}
+
+.gnb__nav-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gnb__caret {
+  transition: transform 0.15s;
+}
+
+.gnb__caret--open {
+  transform: rotate(180deg);
+}
+
+.gnb__sub {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  visibility: hidden;
+  opacity: 0;
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-cream);
+  box-shadow: 0 10px 20px rgb(66 41 25 / 6%);
+  transition:
+    opacity 0.15s,
+    visibility 0s linear 0.15s;
+}
+
+.gnb__sub--open {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
+}
+
+.gnb__sub-inner {
+  display: flex;
+  gap: 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gnb__sub-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 52px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--color-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.gnb__sub-item:hover,
+.gnb__sub-item--active {
+  color: var(--color-ink);
+}
+
+.gnb__sub-item--active {
+  font-weight: 700;
+}
+
+.gnb__sub-item--active::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 12px;
+  left: 0;
+  height: 2px;
+  border-radius: var(--radius-pill);
   background: var(--color-butter);
 }
 
@@ -286,6 +450,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
   .gnb__panel-item:last-child {
     border-bottom: 0;
+  }
+
+  /* 레시피 탐색 아래 하위 메뉴: 들여 쓰고 작게 */
+  .gnb__panel-item--sub {
+    min-height: 44px;
+    padding-left: 16px;
+    font-size: 15px;
+    color: var(--color-muted);
+  }
+
+  .gnb__panel-item--sub.gnb__panel-item--active {
+    color: var(--color-primary);
   }
 
   .gnb__panel-item--active {

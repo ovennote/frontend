@@ -1,5 +1,7 @@
 <!-- 레시피 탐색(공개 피드). Figma: v2 · explore / all · following · filtered · filters open (1440 · 768 · 390)
-     로그인 없이도 열린다. 필터·정렬·검색어는 주소(?type&sort&menu&symptom&q)에 남겨 새로고침·뒤로 가기에도 유지 -->
+     로그인 없이도 열린다. 필터·정렬·검색어는 주소(?type&sort&category&menu&symptom&q)에 남겨 새로고침·뒤로 가기에도 유지
+     OVENOTE-167: 필터를 분류(제과·제빵) → 메뉴 → 증상 순서로 한 단계씩 보여 준다.
+     전체 사용자·팔로잉은 상단 메뉴 '레시피 탐색'의 서브 메뉴에서 고른다(마우스를 올릴 수 없는 태블릿·모바일은 화면 안에서도). -->
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -16,18 +18,22 @@ import { recipeBookApi } from '@/api/recipeBook'
 import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
 import {
+  FEED_CATEGORIES,
   FEED_SCOPES,
   FEED_SORTS,
   MAX_QUERY_LENGTH,
+  activeCategory,
   applyBookmark,
+  changeCategory,
   feedCard,
   feedEmptyState,
+  filterHint,
+  filterPath,
+  menusIn,
   parseFeedQuery,
   resultsTitle,
-  symptomButtonLabel,
   symptomChoices,
   symptomIdsFor,
-  symptomPanelTitle,
   toFeedQuery,
 } from '@/utils/feed'
 import { bookmarkButton } from '@/utils/recipeBook'
@@ -42,17 +48,21 @@ const state = computed(() => parseFeedQuery(route.query))
 const menus = ref([])
 const allSymptoms = ref([])
 const menuName = computed(() => menus.value.find((m) => m.menuId === state.value.menuId)?.name ?? '')
-const symptomNames = computed(() => symptomChoices(allSymptoms.value, state.value.menuId))
-// '전체 메뉴'면 증상이 수십 개라 처음엔 몇 개만 보여 주고 펼친다. 고른 증상은 항상 보인다
-const SYMPTOM_PREVIEW = 12
-const symptomsExpanded = ref(false)
-const visibleSymptomNames = computed(() => {
-  const names = symptomNames.value
-  if (symptomsExpanded.value || names.length <= SYMPTOM_PREVIEW) return names
-  const preview = names.slice(0, SYMPTOM_PREVIEW)
-  return [...preview, ...state.value.symptoms.filter((s) => names.includes(s) && !preview.includes(s))]
-})
-const filtered = computed(() => Boolean(state.value.menuId || state.value.symptoms.length || state.value.q))
+// 분류 → 메뉴 → 증상 (OVENOTE-167)
+const category = computed(() => activeCategory(state.value, menus.value))
+const menuChoices = computed(() => menusIn(menus.value, category.value))
+// 증상은 메뉴를 고른 뒤에만. 예전 주소처럼 메뉴 없이 증상만 있으면 그 증상만 보여 줘 뺄 수 있게
+const symptomNames = computed(() =>
+  state.value.menuId ? symptomChoices(allSymptoms.value, state.value.menuId) : state.value.symptoms,
+)
+const path = computed(() =>
+  filterPath({ category: category.value, menuName: menuName.value, symptoms: state.value.symptoms }),
+)
+const hint = computed(() => filterHint({ category: category.value, menuId: state.value.menuId }))
+const scopeLabel = computed(() => FEED_SCOPES.find((s) => s.value === state.value.type)?.label ?? '')
+const filtered = computed(() =>
+  Boolean(category.value || state.value.menuId || state.value.symptoms.length || state.value.q),
+)
 
 const items = ref([])
 const total = ref(0)
@@ -73,14 +83,13 @@ const empty = computed(() =>
 const title = computed(() =>
   resultsTitle({
     type: state.value.type,
+    category: category.value,
     menuName: menuName.value,
     symptoms: state.value.symptoms,
     q: state.value.q,
   }),
 )
 
-// 증상 패널은 고른 증상이 있으면 처음부터 열어 둔다(Figma filtered)
-const symptomsOpen = ref(state.value.symptoms.length > 0)
 const searchText = ref(state.value.q)
 
 let requestId = 0 // 필터를 빨리 바꿔도 마지막 요청 결과만 보이게
@@ -103,6 +112,7 @@ async function load({ more = false } = {}) {
     const data = await feedApi.list({
       type: current.type,
       sort: current.sort,
+      category: category.value,
       menuId: current.menuId,
       symptomIds: symptomIdsFor(allSymptoms.value, current.symptoms, current.menuId),
       q: current.q,
@@ -128,11 +138,17 @@ function update(patch) {
   router.replace({ query: toFeedQuery({ ...state.value, ...patch }) })
 }
 
+function selectCategory(value) {
+  if (value === category.value) return
+  update(changeCategory(state.value, value, menus.value))
+}
+
 function selectMenu(menuId) {
   if (menuId === state.value.menuId) return
   // 메뉴가 바뀌면 그 메뉴에 없는 증상은 뺀다
-  const names = symptomChoices(allSymptoms.value, menuId)
+  const names = menuId ? symptomChoices(allSymptoms.value, menuId) : []
   update({
+    category: category.value,
     menuId,
     symptoms: state.value.symptoms.filter((s) => names.includes(s)),
   })
@@ -156,7 +172,7 @@ function clearSearch() {
 
 function resetFilters() {
   searchText.value = ''
-  update({ menuId: null, symptoms: [], q: '' })
+  update({ category: '', menuId: null, symptoms: [], q: '' })
 }
 
 function goLogin() {
@@ -214,7 +230,7 @@ onMounted(async () => {
 <template>
   <main class="explore">
     <PageHeading
-      eyebrow="OVENOTE · 레시피 탐색"
+      :eyebrow="`OVENOTE · 레시피 탐색 · ${scopeLabel}`"
       title="다른 오븐의 작은 시도들"
       lead="바꾼 점과 결과를 보며, 다음 베이킹의 힌트를 찾아요."
     />
@@ -247,44 +263,33 @@ onMounted(async () => {
       <RouterLink :to="{ name: 'recipes' }">기본 레시피 둘러보기</RouterLink>
     </p>
 
-    <section class="controls" aria-label="피드 필터">
-      <div class="controls__row" role="group" aria-label="보기 범위">
-        <TagPill
-          v-for="scope in FEED_SCOPES"
-          :key="scope.value"
-          as="button"
-          :pressed="state.type === scope.value"
-          @click="update({ type: scope.value })"
-        >
-          {{ scope.label }}
-        </TagPill>
-      </div>
-
-      <div class="controls__row controls__menus" role="group" aria-label="메뉴">
-        <TagPill as="button" :pressed="!state.menuId" @click="selectMenu(null)">전체 메뉴</TagPill>
-        <TagPill
-          v-for="menu in menus"
-          :key="menu.menuId"
-          as="button"
-          :pressed="state.menuId === menu.menuId"
-          @click="selectMenu(menu.menuId)"
-        >
-          {{ menu.name }}
-        </TagPill>
-      </div>
-
-      <div class="refine">
-        <button
-          class="refine__toggle"
-          type="button"
-          :aria-expanded="symptomsOpen"
-          aria-controls="symptom-panel"
-          @click="symptomsOpen = !symptomsOpen"
-        >
-          {{ symptomButtonLabel(state.symptoms.length) }}
-          <LineIcon name="chevron-down" :size="16" :class="{ 'refine__chevron--open': symptomsOpen }" />
-        </button>
-        <label class="refine__sort">
+    <!-- 필터: 분류 → 메뉴 → 증상 (OVENOTE-167) -->
+    <section class="filters" aria-label="피드 필터">
+      <div class="filters__top">
+        <!-- 태블릿·모바일은 상단 서브 메뉴가 없어(마우스 올리기 불가) 화면 안에서 범위를 고른다 -->
+        <div class="scope" role="group" aria-label="보기 범위">
+          <TagPill
+            v-for="scope in FEED_SCOPES"
+            :key="scope.value"
+            as="button"
+            :pressed="state.type === scope.value"
+            @click="update({ type: scope.value })"
+          >
+            {{ scope.label }}
+          </TagPill>
+        </div>
+        <p class="path" aria-live="polite">
+          <span class="path__label">고른 필터</span>
+          <template v-if="path.length">
+            <template v-for="(step, i) in path" :key="step">
+              <span v-if="i" class="path__sep" aria-hidden="true">›</span>
+              <span class="path__step">{{ step }}</span>
+            </template>
+          </template>
+          <span v-else class="path__step path__step--none">전체 기록</span>
+          <button v-if="path.length" type="button" class="path__reset" @click="resetFilters">초기화</button>
+        </p>
+        <label class="sort">
           <span class="visually-hidden">정렬</span>
           <select :value="state.sort" @change="update({ sort: $event.target.value })">
             <option v-for="sort in FEED_SORTS" :key="sort.value" :value="sort.value">
@@ -295,11 +300,42 @@ onMounted(async () => {
         </label>
       </div>
 
-      <div v-if="symptomsOpen" id="symptom-panel" class="symptoms">
-        <p class="symptoms__title">{{ symptomPanelTitle(menuName) }}</p>
-        <div v-if="symptomNames.length" class="symptoms__chips" role="group" :aria-label="symptomPanelTitle(menuName)">
+      <div class="tier" role="group" aria-labelledby="tier-category">
+        <p id="tier-category" class="tier__label"><span class="tier__no" aria-hidden="true">1</span>분류</p>
+        <div class="tier__chips">
           <TagPill
-            v-for="name in visibleSymptomNames"
+            v-for="c in FEED_CATEGORIES"
+            :key="c.value"
+            as="button"
+            :pressed="category === c.value"
+            @click="selectCategory(c.value)"
+          >
+            {{ c.label }}
+          </TagPill>
+        </div>
+      </div>
+
+      <div v-if="category" class="tier" role="group" aria-labelledby="tier-menu">
+        <p id="tier-menu" class="tier__label"><span class="tier__no" aria-hidden="true">2</span>메뉴</p>
+        <div class="tier__chips tier__chips--scroll">
+          <TagPill as="button" :pressed="!state.menuId" @click="selectMenu(null)">{{ category }} 전체</TagPill>
+          <TagPill
+            v-for="menu in menuChoices"
+            :key="menu.menuId"
+            as="button"
+            :pressed="state.menuId === menu.menuId"
+            @click="selectMenu(menu.menuId)"
+          >
+            {{ menu.name }}
+          </TagPill>
+        </div>
+      </div>
+
+      <div v-if="symptomNames.length" class="tier" role="group" aria-labelledby="tier-symptom">
+        <p id="tier-symptom" class="tier__label"><span class="tier__no" aria-hidden="true">3</span>증상</p>
+        <div class="tier__chips">
+          <TagPill
+            v-for="name in symptomNames"
             :key="name"
             as="button"
             :pressed="state.symptoms.includes(name)"
@@ -308,26 +344,9 @@ onMounted(async () => {
             {{ name }}
           </TagPill>
         </div>
-        <p v-else class="symptoms__empty">증상 태그를 불러오지 못했어요.</p>
-        <div class="symptoms__foot">
-          <button
-            v-if="symptomNames.length > SYMPTOM_PREVIEW"
-            class="symptoms__action"
-            type="button"
-            :aria-expanded="symptomsExpanded"
-            @click="symptomsExpanded = !symptomsExpanded"
-          >
-            {{ symptomsExpanded ? '증상 접기' : `증상 더 보기 (${symptomNames.length - SYMPTOM_PREVIEW})` }}
-          </button>
-          <button
-            class="symptoms__action"
-            type="button"
-            @click="state.symptoms.length ? update({ symptoms: [] }) : (symptomsOpen = false)"
-          >
-            {{ state.symptoms.length ? '필터 초기화' : '필터 닫기' }}
-          </button>
-        </div>
       </div>
+
+      <p v-if="hint" class="filters__hint">{{ hint }}</p>
     </section>
 
     <section class="results" aria-labelledby="results-title">
@@ -513,60 +532,137 @@ onMounted(async () => {
   text-underline-offset: 3px;
 }
 
-.controls {
+/* 필터 (OVENOTE-167): 분류 → 메뉴 → 증상 한 줄씩 */
+.filters {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  padding: 8px 20px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-20);
+  background: var(--color-surface);
 }
 
-.controls__row {
+.filters__top {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 0 12px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+/* 데스크톱은 상단 서브 메뉴로 고른다 */
+.scope {
+  display: none;
   gap: 8px;
 }
 
-.refine {
+.path {
   display: flex;
+  flex: 1;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-body);
 }
 
-.refine__toggle,
-.refine__sort {
+.path__label {
+  margin-right: 6px;
+  color: var(--color-muted);
+  font-size: var(--text-label);
+}
+
+.path__step {
+  font-weight: 700;
+}
+
+.path__step--none {
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
+.path__sep {
+  color: var(--color-muted);
+}
+
+.path__reset {
+  min-height: var(--touch-min);
+  margin-left: 8px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: var(--text-label);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.tier {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 14px 0;
+}
+
+.tier + .tier {
+  border-top: 1px dashed var(--color-line);
+}
+
+.tier__label {
+  display: inline-flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  width: 72px;
+  min-height: 36px;
+  margin: 0;
+  font-size: var(--text-label);
+  font-weight: 700;
+}
+
+.tier__no {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--color-butter);
+  font-size: 12px;
+}
+
+.tier__chips {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.filters__hint {
+  margin: 0;
+  padding: 12px 0 8px;
+  color: var(--color-muted);
+  font-size: var(--text-label);
+}
+
+.sort {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-height: var(--touch-min);
   padding: 0 8px;
-  border: 0;
   border-radius: var(--radius-12);
-  background: none;
-  color: var(--color-ink);
-  font: inherit;
   font-size: var(--text-body);
   font-weight: 700;
   cursor: pointer;
 }
 
-.refine__toggle:focus-visible,
-.refine__sort:focus-within,
-.symptoms__action:focus-visible,
-.card__bookmark:focus-visible,
-.search__clear:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-
-.refine__chevron--open {
-  transform: rotate(180deg);
-}
-
-.refine__sort {
-  position: relative;
-}
-
-.refine__sort select {
+.sort select {
   appearance: none;
   padding-right: 4px;
   border: 0;
@@ -577,51 +673,12 @@ onMounted(async () => {
   outline: none;
 }
 
-/* Figma Symptoms panel: 안쪽 여백 17, 칩 간격 8 */
-.symptoms {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 17px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-20);
-  background: var(--color-surface);
-}
-
-.symptoms__title,
-.symptoms__empty {
-  margin: 0;
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
-}
-
-.symptoms__title {
-  font-weight: 700;
-}
-
-.symptoms__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.symptoms__foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-}
-
-.symptoms__action {
-  min-height: var(--touch-min);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-muted);
-  font: inherit;
-  font-size: var(--text-label);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
+.sort:focus-within,
+.path__reset:focus-visible,
+.card__bookmark:focus-visible,
+.search__clear:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .results {
@@ -945,6 +1002,11 @@ onMounted(async () => {
   .cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .scope {
+    display: flex;
+    flex-basis: 100%;
+  }
 }
 
 @media (max-width: 767px) {
@@ -956,11 +1018,26 @@ onMounted(async () => {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* 메뉴 칩이 많아 모바일에서는 가로로 밀어 본다 */
-  .controls__menus {
+  .filters {
+    padding: 4px 16px;
+  }
+
+  /* 좁으면 단계 이름을 위에, 칩을 아래에 */
+  .tier {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .tier__label {
+    min-height: 0;
+  }
+
+  /* 메뉴 칩(제과 15개)은 가로로 밀어 본다 */
+  .tier__chips--scroll {
     flex-wrap: nowrap;
-    margin: 0 calc(var(--gutter) * -1);
-    padding: 0 var(--gutter) 4px;
+    width: calc(100% + 32px);
+    margin: 0 -16px;
+    padding: 0 16px 4px;
     overflow-x: auto;
     scrollbar-width: none;
   }
