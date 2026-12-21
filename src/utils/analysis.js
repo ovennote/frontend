@@ -51,6 +51,33 @@ export function panelState({ isMine, analysis, questions, loading }) {
   return isMine ? 'idle' : 'hidden'
 }
 
+// 한 문단 (OVENOTE-171): 서버가 만든 summary(API 명세 8-1, OVENOTE-170)를 그대로 쓴다.
+// 서버가 아직 summary를 주지 않으면(배포 전 등) 같은 규칙으로 화면에서 만든다 — backend ai/paragraph.py와 같은 문장 틀
+const GUESS_LEAD = '기록만으로는 확실하지 않지만, '
+const SENTENCE_ENDS = ['.', '!', '?', '…']
+
+export function analysisParagraph(analysis) {
+  if (!analysis) return ''
+  const summary = String(analysis.summary ?? '').trim()
+  if (summary) return summary
+  let cause = String(analysis.cause ?? '').split(/\s+/).filter(Boolean).join(' ')
+  if (!cause) return ''
+  if (!SENTENCE_ENDS.some((end) => cause.endsWith(end))) cause += '.'
+  if (analysis.isGuess) cause = GUESS_LEAD + cause
+  const changes = (analysis.improvements ?? [])
+    .map((i) => String(i ?? '').split(/\s+/).filter(Boolean).join(' ').replace(/[.。\s]+$/, ''))
+    .filter(Boolean)
+  let tail
+  if (!changes.length) {
+    tail = '다음번에는 다른 조건은 그대로 두고 한 번 더 구워 보면서 같은 결과가 나오는지 확인해 보는 걸 추천드려요!'
+  } else if (changes.length === 1) {
+    tail = `다음번에는 ‘${changes[0]}’, 이렇게 바꿔서 해 보는 걸 추천드려요!`
+  } else {
+    tail = `다음번에는 ‘${changes[0]}’부터 바꿔서 해 보고, 그래도 아쉬우면 ‘${changes[1]}’도 해 보는 걸 추천드려요!`
+  }
+  return `${cause} ${tail}`
+}
+
 // 판단 근거: 기록에 남긴 증상 + 함께 본 사진 + 참고자료 제목 + 추정 안내
 export function evidenceLines(version, analysis) {
   const lines = []

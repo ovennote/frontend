@@ -2,7 +2,8 @@
      Figma: v2 · request / 분석 전 · v2 · loading / 분석 중 · v2 · record / 초코칩 쿠키 ver.3 (분석 완료)
      되묻기(질문) 화면은 Figma에 없어 같은 카드 형식으로 만들었다.
      남의 글에서는 저장된 결과가 있을 때만 읽기 전용으로 보인다.
-     '같은 실패를 극복한 기록' 카드(OVENOTE-120)는 Figma에 없어 결과 카드 아래에 같은 톤으로 붙였다. -->
+     '같은 실패를 극복한 기록' 카드(OVENOTE-120)는 Figma에 없어 결과 카드 아래에 같은 톤으로 붙였다.
+     OVENOTE-171: 예상 원인·판단 근거·다음 시도 제안 세 칸 대신 한 문단(summary)으로 보여 주고, 근거는 접어 둔다. -->
 <script setup>
 import { computed, ref, watch } from 'vue'
 
@@ -16,6 +17,7 @@ import { analysisApi } from '@/api/analysis'
 import {
   MAX_ANSWER_LENGTH,
   analysisErrorMessage,
+  analysisParagraph,
   analysisPhotos,
   cleanAnswers,
   evidenceLines,
@@ -56,6 +58,7 @@ const isMine = computed(() => Boolean(props.version.isMine))
 const state = computed(() =>
   panelState({ isMine: isMine.value, analysis: analysis.value, questions: questions.value, loading: loading.value }),
 )
+const paragraph = computed(() => analysisParagraph(analysis.value))
 const evidence = computed(() => evidenceLines(props.version, analysis.value))
 const recommendations = computed(() => recommendationCards(analysis.value))
 const photos = computed(() => analysisPhotos(analysis.value))
@@ -172,38 +175,28 @@ async function onAnswer() {
       </div>
       <p v-if="errorMessage" class="ai__error" role="alert">{{ errorMessage }}</p>
 
-      <div class="result__grid">
-        <div class="result__block result__block--cause">
-          <h3 class="result__label"><LineIcon name="search" :size="24" /> 예상 원인</h3>
-          <p class="result__main">{{ analysis.cause }}</p>
-          <p class="result__sub">AI 분석은 참고용이에요. 조건에 따라 원인이 다를 수 있어요.</p>
-        </div>
-        <div class="result__block result__block--evidence">
-          <h3 class="result__label"><LineIcon name="file-text" :size="24" /> 판단 근거</h3>
+      <!-- 원인 + 다음 시도를 한 문단으로 (OVENOTE-171) -->
+      <div class="result__body">
+        <p class="result__paragraph">{{ paragraph }}</p>
+        <p class="result__sub">AI 분석은 참고용이에요. 조건에 따라 원인이 다를 수 있고, 한 번에 한 가지씩 바꾸면 비교하기 쉬워요.</p>
+        <details v-if="evidence.length || photos.length" class="result__evidence">
+          <summary>
+            <LineIcon name="file-text" :size="20" /> AI가 참고한 근거 보기
+            <LineIcon class="result__chevron" name="chevron-down" :size="18" />
+          </summary>
           <ul v-if="evidence.length" class="result__list">
-            <li v-for="(line, i) in evidence" :key="i" :class="{ 'result__main': i === 0, 'result__sub': i > 0 }">
-              {{ line }}
-            </li>
+            <li v-for="(line, i) in evidence" :key="i" class="result__sub">{{ line }}</li>
           </ul>
-          <p v-else class="result__sub">기록 내용만으로 분석했어요.</p>
           <!-- AI가 함께 본 완성 사진 (OVENOTE-93). 없으면 숨김 -->
           <ul v-if="photos.length" class="result__photos" aria-label="AI가 함께 본 사진">
             <li v-for="(photo, i) in photos" :key="photo.imageId">
               <img :src="photo.url" :alt="`AI가 함께 본 완성 사진 ${i + 1}`" loading="lazy" />
             </li>
           </ul>
-        </div>
-        <div class="result__block result__block--next">
-          <h3 class="result__label"><LineIcon name="lightbulb" :size="24" /> 다음 시도 제안</h3>
-          <ul v-if="analysis.improvements.length" class="result__list">
-            <li v-for="(item, i) in analysis.improvements" :key="i" class="result__main">{{ item }}</li>
-          </ul>
-          <p v-else class="result__main">크게 바꿀 점은 없어요. 같은 조건으로 한 번 더 확인해 보세요.</p>
-          <p class="result__sub">한 번에 한 가지 조건을 바꾸면 비교하기 쉬워요.</p>
-          <button v-if="isMine" type="button" class="result__link" @click="emit('write-next')">
-            다음 기록 남기기 <LineIcon name="arrow-right" :size="18" />
-          </button>
-        </div>
+        </details>
+        <button v-if="isMine" type="button" class="result__link" @click="emit('write-next')">
+          이대로 다음 기록 남기기 <LineIcon name="arrow-right" :size="18" />
+        </button>
       </div>
 
       <!-- 같은 실패를 극복한 남의 공개 기록 (없으면 숨김) -->
@@ -382,29 +375,59 @@ async function onAnswer() {
   margin: 0;
 }
 
-/* Figma: 예상 원인 314 · 판단 근거 314 · 다음 시도 제안 440 (세로 구분선) */
-.result__grid {
-  display: grid;
-  grid-template-columns: 314fr 314fr 440fr;
-  gap: 24px;
-}
-
-.result__block {
+/* 한 문단 (OVENOTE-171): 버터색 바탕에 큰 글씨 */
+.result__body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-
-.result__block--evidence {
-  padding-left: 24px;
-  border-left: 1px solid var(--color-line);
-}
-
-.result__block--next {
-  padding: 20px 22px;
+  gap: 12px;
+  padding: 22px 24px;
   border-radius: var(--radius-12);
-  background: var(--color-butter);
+  background: var(--color-cream);
+}
+
+.result__paragraph {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.75;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.result__evidence {
+  border-top: 1px dashed var(--color-line);
+  padding-top: 10px;
+}
+
+.result__evidence summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--touch-min);
+  color: var(--color-primary);
+  font-size: var(--text-label);
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+
+.result__evidence summary::-webkit-details-marker {
+  display: none;
+}
+
+.result__evidence summary:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.result__evidence[open] .result__chevron {
+  transform: rotate(180deg);
+}
+
+.result__evidence .result__list,
+.result__evidence .result__photos {
+  margin-top: 6px;
 }
 
 .result__label {
@@ -447,13 +470,6 @@ async function onAnswer() {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.result__main {
-  margin: 0;
-  font-weight: 700;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
 }
 
 .result__sub {
@@ -565,17 +581,8 @@ async function onAnswer() {
 
 /* Tablet: 다음 시도 제안이 위로, 원인·근거는 두 칸 */
 @media (max-width: 1199px) {
-  .result__grid {
-    grid-template-columns: 1fr 1fr;
-  }
-
   .overcome__list {
     grid-template-columns: 1fr 1fr;
-  }
-
-  .result__block--next {
-    grid-column: 1 / -1;
-    order: -1;
   }
 }
 
@@ -613,15 +620,16 @@ async function onAnswer() {
     align-items: flex-start;
   }
 
-  .result__grid,
   .overcome__list {
     grid-template-columns: 1fr;
   }
 
-  .result__block--evidence {
-    padding: 20px 0 0;
-    border-top: 1px solid var(--color-line);
-    border-left: 0;
+  .result__body {
+    padding: 18px;
+  }
+
+  .result__paragraph {
+    font-size: 17px;
   }
 }
 </style>
