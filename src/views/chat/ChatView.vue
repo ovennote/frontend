@@ -1,13 +1,15 @@
 <!-- AI 베이킹 챗봇 (OVENOTE-109). Figma: v2 · chat / 몽실이와 함께 굽는 시간 (1440 · 390)
      왼쪽 '나의 베이킹 대화'(몽실이 말풍선 · 내 질문 · 빠른 질문 태그 · 질문 입력), 오른쪽 '함께 참고하는 기록'(참고할 페이지 · 최근 버전 · 오븐 메모).
      API 명세 14장: 답은 SSE로 글자가 흘러나오고, 질문·답은 답이 끝난 뒤 서버에 함께 저장된다.
-     내 버전 화면에서 열면 ?versionId= 로 그 기록을 보며 이야기한다("굽는 중" 모드). -->
+     내 버전 화면에서 열면 ?versionId= 로 그 기록을 보며 이야기한다("굽는 중" 모드).
+     OVENOTE-160: 메신저처럼 바꿈 — 몽실이(AI)는 왼쪽, 쿠키(나)는 오른쪽 프로필 사진 + 말풍선.
+     대화창은 정해진 높이 안에서 스크롤하고, 맨 아래를 보고 있을 때만 새 글을 따라 내려간다. -->
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import mongsilTalking from '@/assets/images/characters/mongsil/talking.png'
-import mongsilWelcome from '@/assets/images/characters/mongsil/welcome.png'
+import cookieAvatar from '@/assets/images/characters/cookie/talking.png'
+import mongsilAvatar from '@/assets/images/characters/mongsil/talking.png'
 import BaseField from '@/components/common/BaseField.vue'
 import NoteCard from '@/components/common/NoteCard.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
@@ -23,6 +25,7 @@ import {
   CHAT_NOTICE,
   QUICK_PROMPTS,
   chatGreeting,
+  isNearBottom,
   ovenNoteLines,
   pageOptions,
   referenceLines,
@@ -55,6 +58,7 @@ const notice = ref('')
 
 const askEl = ref(null)
 const listEl = ref(null)
+const atBottom = ref(true) // 대화창 맨 아래를 보고 있나. 위로 올려 읽는 중이면 새 글이 와도 끌어내리지 않는다
 let controller = null
 let keySeq = 0
 let skipQueryReload = false // 페이지를 바꾸며 주소의 versionId를 지울 때는 다시 불러오지 않는다
@@ -78,6 +82,7 @@ function resetConversation() {
   sessionId.value = null
   messages.value = []
   sendError.value = ''
+  atBottom.value = true
 }
 
 // 버전 하나를 참고 기록으로. 볼 수 없으면(지워짐 등) 참고 없이
@@ -129,6 +134,7 @@ async function load() {
     loadError.value = parseApiError(error).message
   } finally {
     loading.value = false
+    scrollToLatest({ force: true }) // 지난 대화는 가장 최근 글부터 보이게
   }
 }
 
@@ -177,9 +183,17 @@ function useQuickPrompt(prompt) {
   nextTick(focusInput)
 }
 
-async function scrollToLatest() {
+function onListScroll() {
+  if (listEl.value) atBottom.value = isNearBottom(listEl.value)
+}
+
+// 대화창 안에서만 맨 아래로 (페이지 전체는 움직이지 않는다). force면 위를 읽는 중이어도 내린다
+async function scrollToLatest({ force = false, smooth = false } = {}) {
   await nextTick()
-  listEl.value?.lastElementChild?.scrollIntoView?.({ block: 'nearest' })
+  const el = listEl.value
+  if (!el || (!force && !atBottom.value)) return
+  el.scrollTo?.({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+  atBottom.value = true
 }
 
 async function send() {
@@ -199,7 +213,7 @@ async function send() {
   messages.value.push({ key: `a${++keySeq}`, role: 'assistant', content: '', sources: [], pending: true })
   const asked = messages.value.at(-2)
   const reply = messages.value.at(-1)
-  scrollToLatest()
+  scrollToLatest({ force: true, smooth: true }) // 내가 보낸 글은 늘 보이게
 
   controller = new AbortController()
   try {
@@ -211,10 +225,12 @@ async function send() {
       signal: controller.signal,
       onDelta: (text) => {
         reply.content += text
+        scrollToLatest() // 답이 흘러나오는 동안 아래를 보고 있으면 따라간다
       },
     })
     reply.pending = false
     reply.sources = meta.sources ?? []
+    scrollToLatest()
   } catch (err) {
     if (err?.name === 'AbortError') return
     // 서버는 질문과 답을 저장하지 않았다 → 화면에서도 빼고 질문을 입력칸에 돌려준다
@@ -255,39 +271,65 @@ onBeforeUnmount(() => controller?.abort())
 
     <div v-else class="columns">
       <NoteCard class="columns__main" title="나의 베이킹 대화">
-        <ol ref="listEl" class="messages" aria-live="polite">
-          <li class="bubble bubble--assistant bubble--welcome">
-            <div class="bubble__body">
-              <p class="bubble__name">몽실이</p>
-              <p class="bubble__text">{{ greeting }}</p>
-            </div>
-            <img class="bubble__character" :src="mongsilWelcome" alt="" />
-          </li>
-
-          <li
-            v-for="message in messages"
-            :key="message.key"
-            class="bubble"
-            :class="message.role === 'user' ? 'bubble--user' : 'bubble--assistant'"
+        <!-- 메신저형 대화창: 정해진 높이 안에서 스크롤 (OVENOTE-160) -->
+        <div class="chat">
+          <ol
+            ref="listEl"
+            class="messages"
+            aria-live="polite"
+            aria-label="대화 내용"
+            tabindex="0"
+            @scroll.passive="onListScroll"
           >
-            <p v-if="message.role === 'user'" class="bubble__text">
-              <span class="visually-hidden">나: </span>{{ message.content }}
-            </p>
-            <div v-else class="bubble__body" :aria-busy="message.pending ? 'true' : 'false'">
-              <p class="bubble__name">몽실이</p>
-              <p v-if="message.pending && !message.content" class="bubble__text bubble__text--waiting">
-                <img class="bubble__thinking" :src="mongsilTalking" alt="" />
-                기록을 살펴보고 있어요…
-              </p>
-              <p v-else class="bubble__text" :class="{ 'bubble__text--streaming': message.pending }">
-                {{ message.content }}
-              </p>
-              <ul v-if="message.sources.length" class="sources" aria-label="참고한 자료">
-                <li v-for="source in message.sources" :key="source.id" class="sources__item">{{ source.title }}</li>
-              </ul>
-            </div>
-          </li>
-        </ol>
+            <li class="msg msg--assistant">
+              <span class="msg__avatar msg__avatar--assistant"><img :src="mongsilAvatar" alt="" /></span>
+              <div class="msg__body">
+                <p class="msg__name">몽실이</p>
+                <p class="msg__bubble">{{ greeting }}</p>
+              </div>
+            </li>
+
+            <li
+              v-for="message in messages"
+              :key="message.key"
+              class="msg"
+              :class="message.role === 'user' ? 'msg--user' : 'msg--assistant'"
+            >
+              <template v-if="message.role === 'user'">
+                <span class="msg__avatar msg__avatar--user"><img :src="cookieAvatar" alt="" /></span>
+                <div class="msg__body">
+                  <p class="msg__name">{{ nickname || '나' }}</p>
+                  <p class="msg__bubble"><span class="visually-hidden">나: </span>{{ message.content }}</p>
+                </div>
+              </template>
+              <template v-else>
+                <span class="msg__avatar msg__avatar--assistant"><img :src="mongsilAvatar" alt="" /></span>
+                <div class="msg__body" :aria-busy="message.pending ? 'true' : 'false'">
+                  <p class="msg__name">몽실이</p>
+                  <p v-if="message.pending && !message.content" class="msg__bubble msg__bubble--waiting">
+                    <span class="typing" aria-hidden="true"><span></span><span></span><span></span></span>
+                    기록을 살펴보고 있어요
+                  </p>
+                  <p v-else class="msg__bubble" :class="{ 'msg__bubble--streaming': message.pending }">
+                    <span class="visually-hidden">몽실이: </span>{{ message.content }}
+                  </p>
+                  <ul v-if="message.sources.length" class="sources" aria-label="참고한 자료">
+                    <li v-for="source in message.sources" :key="source.id" class="sources__item">{{ source.title }}</li>
+                  </ul>
+                </div>
+              </template>
+            </li>
+          </ol>
+
+          <button
+            v-if="!atBottom"
+            type="button"
+            class="chat__latest"
+            @click="scrollToLatest({ force: true, smooth: true })"
+          >
+            최근 대화로 <span aria-hidden="true">↓</span>
+          </button>
+        </div>
 
         <p v-if="notice" class="notice" role="status">{{ notice }}</p>
 
@@ -303,23 +345,26 @@ onBeforeUnmount(() => controller?.abort())
           </button>
         </div>
 
+        <!-- 메신저처럼 입력칸 + 보내기 한 줄 (Enter로 보내기) -->
         <form ref="askEl" class="ask" novalidate @submit.prevent="send">
-          <BaseField
-            v-model="draft"
-            label="질문 입력"
-            :error="draftError"
-            placeholder="지금 반죽이 손에 많이 묻어나요"
-            :maxlength="CHAT_CONTENT_MAX"
-            autocomplete="off"
-            @input="draftError = ''"
-          />
-          <p v-if="sendError" class="error" role="alert">{{ sendError }}</p>
-          <div class="ask__actions">
-            <PillButton type="submit" :loading="sending">질문 보내기</PillButton>
-            <button v-if="messages.length && !sending" type="button" class="ask__new" @click="startNewConversation">
-              새 대화 시작
-            </button>
+          <div class="ask__row">
+            <div class="ask__field">
+              <BaseField
+                v-model="draft"
+                label="질문 입력"
+                :error="draftError"
+                placeholder="지금 반죽이 손에 많이 묻어나요"
+                :maxlength="CHAT_CONTENT_MAX"
+                autocomplete="off"
+                @input="draftError = ''"
+              />
+            </div>
+            <PillButton class="ask__send" type="submit" :arrow="false" :loading="sending">보내기</PillButton>
           </div>
+          <p v-if="sendError" class="error" role="alert">{{ sendError }}</p>
+          <button v-if="messages.length && !sending" type="button" class="ask__new" @click="startNewConversation">
+            새 대화 시작
+          </button>
         </form>
       </NoteCard>
 
@@ -381,74 +426,159 @@ onBeforeUnmount(() => controller?.abort())
   flex: 416 1 0;
 }
 
+/* 메신저형 대화창 (OVENOTE-160): 정해진 높이 안에서만 스크롤 */
+.chat {
+  position: relative;
+  width: 100%;
+}
+
 .messages {
+  /* 화면 밖 읽기용 글(visually-hidden)이 대화창 밖으로 튀어나가 페이지를 늘리지 않게 */
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
-  width: 100%;
+  gap: 18px;
+  height: clamp(360px, 58vh, 560px);
   margin: 0;
-  padding: 0;
+  padding: 20px 18px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   list-style: none;
-}
-
-.bubble {
-  display: flex;
-  gap: var(--space-16);
-  align-items: flex-start;
-  min-width: 0;
   border-radius: var(--radius-20);
-}
-
-/* Figma 몽실이: 연한 크림 카드, 이름은 손글씨 */
-.bubble--assistant {
-  padding: 20px;
   background: var(--color-cream);
+  scrollbar-gutter: stable;
 }
 
-/* Figma 내 질문: 피치 배경, 왼쪽 정렬 넓은 말풍선 */
-.bubble--user {
-  padding: 25px;
+.messages:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.msg {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  max-width: 82%;
+}
+
+/* 몽실이(AI)는 왼쪽, 나(쿠키)는 오른쪽 */
+.msg--assistant {
+  align-self: flex-start;
+}
+
+.msg--user {
+  flex-direction: row-reverse;
+  align-self: flex-end;
+}
+
+/* 캐릭터 PNG는 전신이라 여백이 커서, 원 안에서 얼굴 쪽을 크게 보여 준다 */
+.msg__avatar {
+  display: block;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 50%;
+}
+
+.msg__avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scale(1.45) translateY(6%);
+}
+
+.msg__avatar--assistant {
+  background: var(--color-butter);
+}
+
+.msg__avatar--user {
   background: var(--color-peach);
 }
 
-.bubble__body {
+.msg__body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  flex: 1 1 auto;
+  gap: 6px;
   min-width: 0;
 }
 
-.bubble__name {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 24px;
-  line-height: 1.35;
+.msg--user .msg__body {
+  align-items: flex-end;
 }
 
-.bubble__text {
+.msg__name {
   margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+
+/* 말풍선: 프로필 쪽 위 모서리만 덜 둥글게 */
+.msg__bubble {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 4px 18px 18px 18px;
+  background: var(--color-surface);
+  box-shadow: 0 1px 0 var(--color-line);
   font-size: var(--text-body);
   line-height: var(--leading-body);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.bubble__text--waiting {
+.msg--user .msg__bubble {
+  border-radius: 18px 4px 18px 18px;
+  background: var(--color-butter);
+}
+
+.msg__bubble--waiting {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   color: var(--color-muted);
 }
 
-.bubble__thinking {
-  width: 32px;
-  height: 32px;
+/* 답을 기다리는 동안 점 세 개 */
+.typing {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.typing span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-muted);
+  animation: typing 1.2s infinite ease-in-out;
+}
+
+.typing span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.typing span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes typing {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
 }
 
 /* 답이 흘러나오는 중: 끝에 깜빡이는 커서 */
-.bubble__text--streaming::after {
+.msg__bubble--streaming::after {
   content: '';
   display: inline-block;
   width: 2px;
@@ -466,17 +596,39 @@ onBeforeUnmount(() => controller?.abort())
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bubble__text--streaming::after {
+  .msg__bubble--streaming::after,
+  .typing span {
     animation: none;
   }
 }
 
-.bubble__character {
-  flex: none;
-  width: 80px;
-  height: 78px;
-  object-fit: contain;
+/* 위로 올려 읽는 중일 때만 보이는 '최근 대화로' */
+.chat__latest {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-label);
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 8%);
+  transform: translateX(-50%);
+  cursor: pointer;
 }
+
+.chat__latest:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 
 .sources {
   display: flex;
@@ -535,15 +687,35 @@ onBeforeUnmount(() => controller?.abort())
 .ask {
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
+  align-items: flex-start;
+  gap: 8px;
   width: 100%;
 }
 
-.ask__actions {
+/* 입력칸 + 보내기 한 줄. 라벨은 화면에서 숨기고 읽기 프로그램에만 */
+.ask__row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-16);
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+}
+
+.ask__field {
+  flex: 1;
+  min-width: 0;
+}
+
+.ask__field :deep(.field__label) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.ask__send {
+  flex: none;
 }
 
 .ask__new {
@@ -557,6 +729,7 @@ onBeforeUnmount(() => controller?.abort())
   text-decoration: underline;
   cursor: pointer;
 }
+
 
 .side__block {
   width: 100%;
@@ -626,17 +799,29 @@ onBeforeUnmount(() => controller?.abort())
     gap: var(--space-24);
   }
 
-  .bubble--assistant {
+  /* 좁은 화면에서는 말풍선 폭을 넓히려고 카드·대화창 여백을 줄인다 */
+  .columns__main {
     padding: 16px;
   }
 
-  .bubble--user {
-    padding: 20px;
+  .messages {
+    height: clamp(320px, 60dvh, 520px);
+    padding: 14px 10px;
+    gap: 14px;
   }
 
-  .bubble__character {
-    width: 64px;
-    height: 62px;
+  .msg {
+    gap: 8px;
+    max-width: 94%;
+  }
+
+  .msg__avatar {
+    width: 36px;
+    height: 36px;
+  }
+
+  .msg__bubble {
+    padding: 10px 14px;
   }
 }
 </style>
