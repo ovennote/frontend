@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  ACTIVITY_BAR_MAX_PX,
   BAR_EMPTY_PX,
   BAR_MAX_PX,
+  activityBars,
+  activitySummary,
+  changeHint,
+  changeRows,
+  continuePages,
+  reactionItems,
+  symptomRows,
   ingredientCell,
   ingredientTable,
   monthNote,
@@ -13,19 +21,23 @@ import {
 } from '../dashboard'
 
 describe('dashboard utils', () => {
-  it('통계 카드: Figma 문구, 0이면 안내 문구', () => {
-    const cards = statCards({
-      pageCount: 6, versionCount: 24, overcomeCount: 3, versionsThisMonth: 14, versionsLastMonth: 6,
-    })
+  it('통계 카드 4장: 노트 진행 상태·평균 별점 (OVENOTE-169)', () => {
+    const cards = statCards(
+      { pageCount: 6, versionCount: 24, overcomeCount: 3, versionsThisMonth: 14, versionsLastMonth: 6 },
+      { inProgressCount: 4, doneCount: 2, averageRating: 3.6, ratedCount: 20 },
+    )
     expect(cards.map((c) => [c.label, c.value, c.note])).toEqual([
-      ['베이킹 페이지', 6, '나만의 레시피가 자라는 중'],
-      ['누적 버전', 24, '지난달보다 8번 더 구웠어요'],
+      ['베이킹 노트', 6, '진행 중 4 · 완료 2'],
+      ['누적 기록', 24, '지난달보다 8번 더 구웠어요'],
+      ['평균 별점', '3.6', '별점을 남긴 기록 20개'],
       ['극복 완료', 3, '작은 변화가 만든 성공'],
     ])
-    const empty = statCards(undefined)
-    expect(empty.map((c) => c.value)).toEqual([0, 0, 0])
-    expect(empty[0].note).toBe('첫 베이킹 페이지를 만들어 보세요')
-    expect(empty[2].note).toBe('별 5개를 받으면 극복이에요')
+    const empty = statCards(undefined, undefined)
+    expect(empty.map((c) => c.value)).toEqual([0, 0, '—', 0])
+    expect(empty[0].note).toBe('첫 베이킹 노트를 만들어 보세요')
+    expect(empty[2].note).toBe('기록에 별점을 남기면 평균이 보여요')
+    expect(empty[3].note).toBe('별 5개를 받으면 극복이에요')
+    expect(statCards({ pageCount: 1 }, { averageRating: 4 })[2].value).toBe('4.0')
   })
 
   it('이번 달·지난달 비교 문구', () => {
@@ -119,5 +131,71 @@ describe('savedChatMore (OVENOTE-163)', () => {
     expect(savedChatMore(5, 3)).toBe('이 밖에 2개의 대화를 더 저장해 두었어요.')
     expect(savedChatMore(3, 3)).toBe('')
     expect(savedChatMore(undefined, 0)).toBe('')
+  })
+})
+
+describe('전체 현황 (OVENOTE-169)', () => {
+  const activity = [
+    { month: '2026-07', versionCount: 0, averageRating: null },
+    { month: '2026-11', versionCount: 2, averageRating: 3 },
+    { month: '2026-12', versionCount: 8, averageRating: 3.94 },
+  ]
+
+  it('월별 막대: 가장 많은 달이 최대 높이, 0번인 달은 얇은 막대', () => {
+    const bars = activityBars(activity)
+    expect(bars.map((b) => [b.label, b.count, b.height, b.average])).toEqual([
+      ['7월', 0, BAR_EMPTY_PX, ''],
+      ['11월', 2, 30, '3.0'],
+      ['12월', 8, ACTIVITY_BAR_MAX_PX, '3.9'],
+    ])
+    expect(bars[2].ariaLabel).toBe('12월 기록 8개, 평균 별점 3.9점')
+    expect(bars[0].ariaLabel).toBe('7월 기록 0개')
+    expect(activityBars(undefined)).toEqual([])
+  })
+
+  it('6개월 합계 문구', () => {
+    expect(activitySummary(activity)).toBe('최근 6개월 동안 10번 구웠어요. 12월에 가장 많이 구웠어요.')
+    expect(activitySummary([{ month: '2026-12', versionCount: 0 }])).toBe('최근 6개월 동안 남긴 기록이 없어요.')
+  })
+
+  it('이어서 구울 노트: 진행 중만, 최근 별점·며칠 전', () => {
+    const now = new Date(2026, 11, 21, 15)
+    const pages = [
+      { pageId: 1, title: '마카롱', menu: { name: '마카롱' }, status: 'ing', versionCount: 5, latestRating: 4,
+        overcome: true, lastBakedAt: new Date(2026, 11, 21, 9).toISOString() },
+      { pageId: 2, title: '완성한 쿠키', menu: { name: '쿠키' }, status: 'done', versionCount: 3 },
+      { pageId: 3, title: '식빵', menu: { name: '식빵' }, status: 'ing', versionCount: 0, latestRating: null,
+        lastBakedAt: new Date(2026, 11, 18, 23).toISOString() },
+    ]
+    expect(continuePages(pages, 3, now)).toEqual([
+      { pageId: 1, title: '마카롱', menuName: '마카롱', overcome: true, meta: '기록 5개 · 최근 별점 4점 · 오늘 구움' },
+      { pageId: 3, title: '식빵', menuName: '식빵', overcome: false, meta: '아직 기록 없음 · 3일 전에 구움' },
+    ])
+    expect(continuePages(pages, 1, now).map((p) => p.pageId)).toEqual([1])
+  })
+
+  it('증상·조건 가로 막대: 가장 큰 값이 100%', () => {
+    expect(symptomRows([
+      { symptomId: 1, name: '퍼짐', menuName: '쿠키', count: 4, resolved: true },
+      { symptomId: 2, name: '속 빔', menuName: '마카롱', count: 1, resolved: false },
+    ])).toEqual([
+      { key: 1, name: '퍼짐', menuName: '쿠키', count: 4, countLabel: '4번', percent: 100, resolved: true },
+      { key: 2, name: '속 빔', menuName: '마카롱', count: 1, countLabel: '1번', percent: 25, resolved: false },
+    ])
+    const rows = changeRows({ comparedCount: 6, items: [{ field: 'ingredient', label: '재료 양', count: 3 },
+      { field: 'ovenTemp', label: '온도', count: 2 }] })
+    expect(rows.map((r) => [r.label, r.countLabel, r.percent])).toEqual([
+      ['재료 양', '3번 / 6번 중', 100], ['온도', '2번 / 6번 중', 67],
+    ])
+    expect(changeHint({ comparedCount: 0 })).toContain('2개 이상')
+    expect(changeHint({ comparedCount: 3 })).toContain('한 가지씩')
+  })
+
+  it('받은 반응 숫자', () => {
+    expect(reactionItems({ likesReceived: 3, commentsReceived: 1, bookmarksReceived: 2, followerCount: 5 })
+      .map((r) => [r.label, r.value])).toEqual([
+      ['받은 좋아요', 3], ['받은 댓글', 1], ['내 노트를 담은 사람', 2], ['팔로워', 5],
+    ])
+    expect(reactionItems(undefined).every((r) => r.value === 0)).toBe(true)
   })
 })

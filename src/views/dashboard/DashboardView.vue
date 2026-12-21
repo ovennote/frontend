@@ -1,9 +1,10 @@
-<!-- 대시보드. Figma: v2 · dashboard / 꾸준히 구운 만큼, 쌓인 변화 (1440 · 390)
-     목표 달성도는 AI 점수가 아니라 버전마다 남긴 별점(docs AI 설계안·API 명세 v0.2). 페이지별 기록 줄을 누르면 그 페이지의 그래프·배합표로 바뀐다
-     OVENOTE-163: 몽실이와 나눈 대화 중 저장한 것의 AI 요약(최근 3개)을 '저장한 몽실이 대화'로 보여 준다 -->
+<!-- 대시보드: 내 베이킹 전체 현황 (OVENOTE-169)
+     노트 하나의 목표 달성도 그래프·재료 배합 변화표는 노트(페이지) 상세로 옮기고, 여기서는 사용자 전반을 요약한다.
+     통계 4장 · 최근 6개월 기록 · 이어서 구울 노트 · 자주 만난 증상 · 자주 바꾼 조건 · 받은 반응 · 레시피북 · 저장한 몽실이 대화
+     처음 구성은 Figma: v2 · dashboard / 꾸준히 구운 만큼, 쌓인 변화 -->
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 
 import cookieFirst from '@/assets/images/characters/cookie/first-record.png'
 import mongsilTalking from '@/assets/images/characters/mongsil/talking.png'
@@ -13,37 +14,51 @@ import TagPill from '@/components/common/TagPill.vue'
 import { chatApi } from '@/api/chat'
 import { dashboardApi } from '@/api/dashboard'
 import { useAuthStore } from '@/stores/auth'
-import { ingredientTable, ratingBars, savedChatItems, savedChatMore, statCards } from '@/utils/dashboard'
+import {
+  activityBars,
+  activitySummary,
+  changeHint,
+  changeRows,
+  continuePages,
+  reactionItems,
+  savedChatItems,
+  savedChatMore,
+  statCards,
+  symptomRows,
+} from '@/utils/dashboard'
 
 const TITLE = '꾸준히 구운 만큼, 쌓인 변화'
-const crumbs = [{ label: '나의 연구실', to: { name: 'lab' } }, { label: TITLE }]
+const crumbs = [{ label: '대시보드' }]
 
-const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
 const data = ref(null)
-const loading = ref(true) // 처음 불러올 때
-const switching = ref(false) // 페이지를 바꿔 불러올 때 (이전 내용은 그대로 둔다)
+const loading = ref(true)
 const error = ref('')
-const switchError = ref('')
 
 const lead = computed(() => {
   const nickname = auth.user?.nickname
-  return nickname ? `${nickname}님의 베이킹 데이터를 한눈에 확인해요.` : '나의 베이킹 데이터를 한눈에 확인해요.'
+  return nickname ? `${nickname}님의 베이킹 전체를 한눈에 확인해요.` : '나의 베이킹 전체를 한눈에 확인해요.'
 })
-const cards = computed(() => statCards(data.value?.stats))
-const pages = computed(() => data.value?.pages ?? [])
-const focus = computed(() => data.value?.focus ?? null)
-const bars = computed(() => ratingBars(focus.value?.ratings))
-const table = computed(() => ingredientTable(focus.value?.ingredientChanges))
+const overview = computed(() => data.value?.overview ?? null)
+const cards = computed(() => statCards(data.value?.stats, overview.value))
+const hasPages = computed(() => (data.value?.pages ?? []).length > 0)
+const months = computed(() => activityBars(overview.value?.activity))
+const monthsSummary = computed(() => activitySummary(overview.value?.activity))
+const continues = computed(() => continuePages(data.value?.pages))
+const symptoms = computed(() => symptomRows(overview.value?.symptoms))
+const changes = computed(() => changeRows(overview.value?.changes))
+const changesHint = computed(() => changeHint(overview.value?.changes))
+const reactions = computed(() => reactionItems(overview.value?.reactions))
+const book = computed(() => overview.value?.recipeBook ?? { count: 0, recent: [] })
 const savedChats = computed(() => savedChatItems(data.value?.savedChats))
 const savedMore = computed(() => savedChatMore(data.value?.savedChatCount, savedChats.value.length))
 
 const unsavingId = ref(null)
 const savedError = ref('')
 
-// 저장 취소 → 저장한 대화 목록만 다시 받는다 (그래프는 그대로)
+// 저장 취소 → 저장한 대화 목록만 다시 받는다
 async function unsaveChat(chat) {
   if (unsavingId.value) return
   if (!window.confirm(`'${chat.title}' 대화를 저장 목록에서 뺄까요? 다시 볼 수 없어요.`)) return
@@ -51,7 +66,7 @@ async function unsaveChat(chat) {
   savedError.value = ''
   try {
     await chatApi.unsaveSession(chat.sessionId)
-    const next = await dashboardApi.get({ pageId: focus.value?.pageId })
+    const next = await dashboardApi.get()
     data.value = { ...data.value, savedChats: next.savedChats, savedChatCount: next.savedChatCount }
   } catch {
     savedError.value = '저장 목록에서 빼지 못했어요. 잠시 후 다시 시도해 주세요.'
@@ -60,47 +75,19 @@ async function unsaveChat(chat) {
   }
 }
 
-function queryPageId() {
-  const id = Number(route.query.pageId)
-  return Number.isInteger(id) && id > 0 ? id : undefined
-}
-
-let requestId = 0 // 줄을 빠르게 바꿔 눌러도 마지막 요청 결과만 반영
-
-async function load(pageId, { initial = false } = {}) {
-  const id = ++requestId
-  if (initial) loading.value = true
-  else switching.value = true
+async function load() {
+  loading.value = true
   error.value = ''
-  switchError.value = ''
   try {
-    const next = await dashboardApi.get({ pageId })
-    if (id !== requestId) return
-    data.value = next
-  } catch (e) {
-    if (id !== requestId) return
-    if (pageId && e?.response?.status === 404) {
-      // 지워졌거나 남의 페이지 주소 → 기본(가장 최근에 구운 페이지)으로
-      router.replace({ query: {} })
-      return load(undefined, { initial })
-    }
-    if (initial || !data.value) error.value = '대시보드를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'
-    else switchError.value = '이 페이지의 기록을 불러오지 못했어요. 다시 눌러 주세요.'
+    data.value = await dashboardApi.get()
+  } catch {
+    error.value = '대시보드를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'
   } finally {
-    if (id === requestId) {
-      loading.value = false
-      switching.value = false
-    }
+    loading.value = false
   }
 }
 
-function selectPage(pageId) {
-  if (focus.value?.pageId === pageId && !switchError.value) return
-  router.replace({ query: { pageId } }) // 새로고침해도 고른 페이지 유지
-  load(pageId)
-}
-
-onMounted(() => load(queryPageId(), { initial: true }))
+onMounted(load)
 </script>
 
 <template>
@@ -110,11 +97,9 @@ onMounted(() => load(queryPageId(), { initial: true }))
     <p v-if="loading" class="status" role="status">불러오는 중이에요…</p>
     <div v-else-if="error" class="load-error">
       <p class="error" role="alert">{{ error }}</p>
-      <PillButton variant="surface" :arrow="false" @click="load(queryPageId(), { initial: true })">다시 불러오기</PillButton>
+      <PillButton variant="surface" :arrow="false" @click="load">다시 불러오기</PillButton>
     </div>
-
     <template v-else>
-      <!-- Figma Baking statistics: 3장, 간격 16 -->
       <ul class="stats" aria-label="베이킹 통계">
         <li v-for="card in cards" :key="card.key" class="stat">
           <p class="stat__label">{{ card.label }}</p>
@@ -123,126 +108,135 @@ onMounted(() => load(queryPageId(), { initial: true }))
         </li>
       </ul>
 
-      <div class="columns">
-        <!-- Figma 초코칩 쿠키 · 목표 달성도 (760) -->
-        <section class="panel goal" aria-labelledby="goal-title" :aria-busy="switching">
-          <div class="panel__head">
-            <h2 id="goal-title" class="panel__title">
-              {{ focus ? `${focus.title} · 목표 달성도` : '목표 달성도' }}
-            </h2>
-            <RouterLink
-              v-if="focus"
-              class="panel__link"
-              :to="{ name: 'page-detail', params: { pageId: focus.pageId } }"
-            >
-              페이지 보기
-            </RouterLink>
-          </div>
-          <p v-if="focus?.goal" class="goal__target">목표 · {{ focus.goal }}</p>
+      <div v-if="!hasPages" class="panel empty">
+        <img class="empty__character" :src="cookieFirst" alt="" />
+        <p class="empty__title">아직 베이킹 노트가 없어요.</p>
+        <p class="empty__lead">노트를 만들고 기록을 남기면 나의 베이킹 흐름이 여기에 쌓여요.</p>
+        <PillButton @click="router.push({ name: 'page-create' })">새 베이킹 노트</PillButton>
+      </div>
 
-          <div v-if="!focus" class="empty">
-            <img class="empty__character" :src="cookieFirst" alt="" />
-            <p class="empty__title">아직 베이킹 페이지가 없어요.</p>
-            <p class="empty__lead">페이지를 만들고 버전을 기록하면 별점이 그래프로 쌓여요.</p>
-            <PillButton @click="router.push({ name: 'page-create' })">새 베이킹 페이지</PillButton>
-          </div>
-          <div v-else-if="!bars.length" class="empty">
-            <p class="empty__title">아직 기록한 버전이 없어요.</p>
-            <PillButton @click="router.push({ name: 'version-create', params: { pageId: focus.pageId } })">
-              첫 기록 남기기
-            </PillButton>
-          </div>
-          <template v-else>
-            <ol class="graph" :class="{ 'is-dim': switching }">
-              <li v-for="bar in bars" :key="bar.versionId" class="graph__item">
-                <RouterLink
-                  class="graph__link"
-                  :to="{ name: 'version-detail', params: { versionId: bar.versionId } }"
-                  :aria-label="bar.ariaLabel"
-                >
-                  <span class="graph__score" aria-hidden="true">{{ bar.label }}</span>
-                  <span
-                    class="graph__bar"
-                    :class="{ 'graph__bar--empty': bar.rating === null, 'graph__bar--overcome': bar.overcome }"
-                    :style="{ height: `${bar.height}px` }"
-                    aria-hidden="true"
-                  />
-                  <span class="graph__ver" aria-hidden="true">ver.{{ bar.versionNo }}</span>
-                </RouterLink>
-              </li>
-            </ol>
-            <p class="panel__caption">버전마다 남긴 별점(1~5)이에요. 별 5개를 받으면 극복 완료!</p>
-          </template>
-          <p v-if="switchError" class="error" role="alert">{{ switchError }}</p>
+      <div class="columns">
+        <!-- 최근 6개월 기록 수 (막대) · 그 달 평균 별점 (막대 아래 숫자) -->
+        <section class="panel" aria-labelledby="activity-title">
+          <h2 id="activity-title" class="panel__title">최근 6개월 베이킹 기록</h2>
+          <ol class="months" aria-describedby="activity-summary">
+            <li v-for="m in months" :key="m.month" class="months__item" :title="m.ariaLabel">
+              <span class="sr-only">{{ m.ariaLabel }}</span>
+              <span class="months__count" aria-hidden="true">{{ m.count }}</span>
+              <span
+                class="months__bar"
+                :class="{ 'months__bar--empty': !m.count }"
+                :style="{ height: `${m.height}px` }"
+                aria-hidden="true"
+              />
+              <span class="months__label" aria-hidden="true">{{ m.label }}</span>
+              <span class="months__avg" aria-hidden="true">{{ m.average ? `★ ${m.average}` : '' }}</span>
+            </li>
+          </ol>
+          <p id="activity-summary" class="panel__caption">
+            {{ monthsSummary }} 막대 위는 기록 수, 아래 ★는 그 달 평균 별점이에요.
+          </p>
         </section>
 
-        <!-- Figma 페이지별 기록 (416): 메뉴 · 버전 -->
-        <section class="panel records" aria-labelledby="records-title">
-          <h2 id="records-title" class="panel__title">페이지별 기록</h2>
-          <p v-if="!pages.length" class="panel__caption">페이지를 만들면 여기에 모여요.</p>
-          <div v-else class="table-wrap table-wrap--records">
-            <table class="table">
-              <thead>
-                <tr>
-                  <th scope="col">메뉴</th>
-                  <th scope="col" class="num">버전</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="p in pages" :key="p.pageId" :class="{ 'is-selected': focus?.pageId === p.pageId }">
-                  <td>
-                    <button
-                      type="button"
-                      class="record"
-                      :aria-pressed="focus?.pageId === p.pageId"
-                      @click="selectPage(p.pageId)"
-                    >
-                      <span class="record__menu">
-                        {{ p.menu.name }}
-                        <TagPill v-if="p.overcome" class="record__badge" tone="butter">극복</TagPill>
-                      </span>
-                      <span v-if="p.title !== p.menu.name" class="record__title">{{ p.title }}</span>
-                    </button>
-                  </td>
-                  <td class="num">{{ p.versionCount }}</td>
-                </tr>
-              </tbody>
-            </table>
+        <!-- 이어서 구울 노트: 진행 중 노트를 마지막으로 구운 순으로 -->
+        <section class="panel" aria-labelledby="continue-title">
+          <div class="panel__head">
+            <h2 id="continue-title" class="panel__title">이어서 구울 노트</h2>
+            <RouterLink class="panel__link" :to="{ name: 'lab' }">전체 노트</RouterLink>
           </div>
-          <p v-if="pages.length > 1" class="panel__caption">줄을 누르면 그 페이지의 그래프와 배합표를 보여 줘요.</p>
+          <p v-if="!continues.length" class="panel__caption">
+            {{ hasPages ? '진행 중인 노트가 없어요. 모두 완성했어요!' : '노트를 만들면 여기에 모여요.' }}
+          </p>
+          <ul v-else class="notes">
+            <li v-for="note in continues" :key="note.pageId">
+              <RouterLink class="note" :to="{ name: 'page-detail', params: { pageId: note.pageId } }">
+                <span class="note__head">
+                  <span class="note__title">{{ note.title }}</span>
+                  <TagPill v-if="note.overcome" tone="butter">극복</TagPill>
+                </span>
+                <span class="note__meta">{{ note.menuName }} · {{ note.meta }}</span>
+              </RouterLink>
+            </li>
+          </ul>
         </section>
       </div>
 
-      <!-- Figma 버전별 재료 배합 변화 (1200): 재료 · ver.2 · ver.3 -->
-      <section v-if="focus" class="panel" aria-labelledby="mix-title" :aria-busy="switching">
-        <h2 id="mix-title" class="panel__title">버전별 재료 배합 변화</h2>
-        <p v-if="!table.rows.length" class="panel__caption">버전에 재료를 적으면 버전마다 어떻게 바뀌었는지 보여 드려요.</p>
-        <template v-else>
-          <div class="table-wrap" :class="{ 'is-dim': switching }">
-            <table class="table table--mix">
-              <thead>
-                <tr>
-                  <th scope="col">재료</th>
-                  <th v-for="no in table.columns" :key="no" scope="col">ver.{{ no }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in table.rows" :key="row.name">
-                  <th scope="row">{{ row.name }}</th>
-                  <td v-for="(cell, i) in row.cells" :key="i" :class="{ 'is-changed': cell.changed }">
-                    {{ cell.text }}<span v-if="cell.change" class="mix__change"> {{ cell.change }}</span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p class="panel__caption">
-            괄호 안은 바로 앞 버전과 비교한 변화예요.<template v-if="table.hidden">
-              최근 {{ table.columns.length }}개 버전만 보여 줘요.</template
-            >
+      <div class="columns columns--half">
+        <!-- 자주 만난 증상: 고른 버전 수 가로 막대 -->
+        <section class="panel" aria-labelledby="symptoms-title">
+          <h2 id="symptoms-title" class="panel__title">자주 만난 증상</h2>
+          <p v-if="!symptoms.length" class="panel__caption">기록에 증상을 고르면 자주 겪는 문제를 모아 보여 드려요.</p>
+          <ul v-else class="bars">
+            <li v-for="row in symptoms" :key="row.key" class="bars__row">
+              <span class="bars__name">
+                {{ row.name }}
+                <span class="bars__sub">{{ row.menuName }}</span>
+              </span>
+              <span class="bars__track" aria-hidden="true">
+                <span class="bars__fill" :style="{ width: `${row.percent}%` }" />
+              </span>
+              <span class="bars__value">
+                {{ row.countLabel }}
+                <TagPill v-if="row.resolved" tone="sage">극복</TagPill>
+              </span>
+            </li>
+          </ul>
+          <p v-if="symptoms.length" class="panel__caption">
+            ‘극복’은 그 증상이 나온 노트의 가장 최근 기록에서 더 이상 보이지 않는 증상이에요.
           </p>
-        </template>
-      </section>
+        </section>
+
+        <!-- 내가 자주 바꾼 조건: 이웃한 두 기록 사이에 바꾼 횟수 -->
+        <section class="panel" aria-labelledby="changes-title">
+          <h2 id="changes-title" class="panel__title">내가 자주 바꾼 조건</h2>
+          <ul v-if="changes.length" class="bars">
+            <li v-for="row in changes" :key="row.key" class="bars__row">
+              <span class="bars__name">{{ row.label }}</span>
+              <span class="bars__track" aria-hidden="true">
+                <span class="bars__fill" :style="{ width: `${row.percent}%` }" />
+              </span>
+              <span class="bars__value">{{ row.countLabel }}</span>
+            </li>
+          </ul>
+          <p class="panel__caption">{{ changesHint }}</p>
+        </section>
+      </div>
+
+      <div class="columns columns--half">
+        <!-- 내 기록이 받은 반응 -->
+        <section class="panel" aria-labelledby="reactions-title">
+          <h2 id="reactions-title" class="panel__title">내 기록이 받은 반응</h2>
+          <ul class="reactions">
+            <li v-for="item in reactions" :key="item.key" class="reactions__item">
+              <span class="reactions__value">{{ item.value }}</span>
+              <span class="reactions__label">{{ item.label }}</span>
+            </li>
+          </ul>
+          <p class="panel__caption">
+            공개한 기록 {{ overview?.reactions?.publicVersionCount ?? 0 }}개 · 팔로잉
+            {{ overview?.reactions?.followingCount ?? 0 }}명 · AI 분석을 받은 기록 {{ overview?.analyzedVersionCount ?? 0 }}개
+          </p>
+        </section>
+
+        <!-- 나의 레시피북: 상단 메뉴 대신 여기서 들어간다 (OVENOTE-169) -->
+        <section class="panel" aria-labelledby="book-title">
+          <h2 id="book-title" class="panel__title">나의 레시피북</h2>
+          <p class="panel__caption">
+            완성한 내 레시피와, 다른 베이커에게서 담아 온 레시피 {{ book.count }}개가 모여 있어요.
+          </p>
+          <ul v-if="book.recent.length" class="notes">
+            <li v-for="item in book.recent" :key="item.pageId">
+              <RouterLink class="note" :to="{ name: 'page-detail', params: { pageId: item.pageId } }">
+                <span class="note__title">{{ item.title }}</span>
+                <span class="note__meta">{{ item.menu.name }} · {{ item.author.nickname }}님</span>
+              </RouterLink>
+            </li>
+          </ul>
+          <PillButton class="book__open" variant="surface" @click="router.push({ name: 'recipe-book' })">
+            레시피 목록 보기
+          </PillButton>
+        </section>
+      </div>
 
       <!-- 저장한 몽실이 대화 (OVENOTE-163): 챗봇 화면에서 [대화 저장]을 누른 대화의 AI 요약 -->
       <section class="panel chats" aria-labelledby="chats-title">
@@ -284,10 +278,9 @@ onMounted(() => load(queryPageId(), { initial: true }))
         <p v-if="savedError" class="error" role="alert">{{ savedError }}</p>
       </section>
 
-      <!-- Figma 기록이 쌓일수록 선명해져요 -->
       <section class="message" aria-labelledby="message-title">
         <h2 id="message-title" class="message__title">기록이 쌓일수록 선명해져요</h2>
-        <p class="message__lead">같은 조건을 유지한 시도를 함께 비교하면 다음 실험의 방향을 찾기 쉬워져요.</p>
+        <p class="message__lead">노트 하나의 별점 흐름과 재료 배합 변화는 각 노트를 열면 볼 수 있어요.</p>
       </section>
     </template>
   </main>
@@ -307,7 +300,7 @@ onMounted(() => load(queryPageId(), { initial: true }))
 /* ---- 통계 카드 (389 × 172, 안쪽 여백 25) */
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-16);
   margin: 0;
   padding: 0;
@@ -398,194 +391,218 @@ onMounted(() => load(queryPageId(), { initial: true }))
   word-break: keep-all;
 }
 
-.goal__target {
-  margin: -8px 0 0;
-  font-size: var(--text-label);
-  line-height: var(--leading-body);
-  word-break: keep-all;
+
+
+/* 차트 막대 색: 한 가지 색만 쓴다 (값마다 숫자를 같이 적음). 배경 #fffbf5 대비 3:1 이상 */
+.dashboard {
+  --chart-bar: #b97a35;
 }
 
-/* ---- 목표 달성도 그래프 (712 × 166, 막대 최대 108) */
-.graph {
-  display: flex;
-  align-items: flex-end;
-  gap: 28px;
-  min-height: 166px;
+.columns--half {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- 최근 6개월 기록 (세로 막대) */
+.months {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: end;
+  gap: 16px;
+  min-height: 190px;
   margin: 0;
-  padding: 0 0 4px;
-  overflow-x: auto;
+  padding: 0;
   list-style: none;
 }
 
-.graph__item {
-  flex: 1 1 0;
-  min-width: 56px;
-  max-width: 220px;
-}
-
-.graph__link {
+.months__item {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  color: inherit;
-  text-align: center;
-  text-decoration: none;
-  border-radius: var(--radius-12);
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
-.graph__link:focus-visible {
+.months__count {
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.months__bar {
+  display: block;
+  width: min(100%, 56px);
+  border-radius: 4px 4px 0 0;
+  background: var(--chart-bar);
+}
+
+.months__bar--empty {
+  background: var(--color-line);
+}
+
+.months__label {
+  font-size: var(--text-label);
+  line-height: 20px;
+}
+
+.months__avg {
+  min-height: 18px;
+  font-size: var(--text-small);
+  line-height: 18px;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+/* ---- 노트 목록 (이어서 구울 노트 · 레시피북) */
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-12);
+  background: var(--color-cream);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s;
+}
+
+.note:hover {
+  border-color: var(--color-primary);
+}
+
+.note:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
 
-.graph__score {
-  font-weight: 700;
-  font-size: 16px;
-  line-height: 22px;
-}
-
-.graph__bar {
-  display: block;
-  border-radius: var(--radius-12) var(--radius-12) 4px 4px;
-  background: var(--color-peach);
-  transition: background 0.15s;
-}
-
-.graph__link:hover .graph__bar {
-  background: var(--color-butter);
-}
-
-.graph__bar--overcome {
-  background: var(--color-butter);
-}
-
-.graph__bar--empty {
-  border: 1px dashed var(--color-line);
-  background: transparent;
-}
-
-.graph__ver {
-  font-size: var(--text-label);
-  line-height: 20px;
-  color: var(--color-muted);
-}
-
-/* ---- 표 (머리글 46 · 줄 47, 칸 안쪽 12) */
-.table-wrap {
-  overflow-x: auto;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-12);
-}
-
-.table-wrap--records {
-  max-height: 380px;
-  overflow-y: auto;
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-body);
-  line-height: 23px;
-}
-
-.table th,
-.table td {
-  padding: 12px;
-  border-bottom: 1px solid var(--color-line);
-  text-align: left;
-  vertical-align: middle;
-}
-
-.table tbody tr:last-child > * {
-  border-bottom: 0;
-}
-
-.table thead th {
-  position: sticky;
-  top: 0;
-  background: var(--color-peach);
-  font-size: var(--text-label);
-  font-weight: 700;
-  line-height: 22px;
-}
-
-.table tbody th {
-  font-weight: 700;
-}
-
-.table .num {
-  width: 30%;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-/* 1440: 재료 · ver · ver 세 칸 같은 폭 (384) */
-.table--mix th,
-.table--mix td {
-  width: 33.33%;
-}
-
-.mix__change {
-  white-space: nowrap;
-}
-
-.table--mix .is-changed {
-  font-weight: 700;
-  color: var(--color-primary);
-}
-
-.records tr.is-selected > * {
-  background: var(--color-sage);
-}
-
-.record {
+.note__head {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  width: 100%;
-  min-height: var(--touch-min);
-  justify-content: center;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.record:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 4px;
-  border-radius: 4px;
-}
-
-.record__menu {
-  display: inline-flex;
-  align-items: center;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
-  font-weight: 500;
 }
 
-.record__title {
-  font-size: var(--text-small);
-  line-height: 1.4;
-  color: var(--color-muted);
-  word-break: keep-all;
+.note__title {
+  font-weight: 700;
   overflow-wrap: anywhere;
 }
 
-.record:hover .record__menu {
-  text-decoration: underline;
+.note__meta {
+  font-size: var(--text-small);
+  line-height: 1.45;
+  color: var(--color-muted);
 }
 
-.is-dim {
-  opacity: 0.5;
-  transition: opacity 0.15s;
+/* ---- 가로 막대 (자주 만난 증상 · 자주 바꾼 조건) */
+/* 줄마다 막대 시작·끝이 맞도록 세 칸을 목록 전체가 함께 쓴다 */
+.bars {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bars__row {
+  display: contents;
+}
+
+.bars__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  font-weight: 500;
+  word-break: keep-all;
+}
+
+.bars__sub {
+  font-size: var(--text-small);
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+.bars__track {
+  display: block;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--color-cream);
+}
+
+.bars__fill {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: 4px;
+  background: var(--chart-bar);
+}
+
+.bars__value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.book__open {
+  align-self: flex-start;
+}
+
+/* ---- 받은 반응 */
+.reactions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reactions__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 12px;
+  border-radius: var(--radius-12);
+  background: var(--color-cream);
+  text-align: center;
+}
+
+.reactions__value {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 30px;
+  line-height: 1.2;
+  color: var(--color-primary);
+}
+
+.reactions__label {
+  font-size: var(--text-small);
+  line-height: 1.4;
+  word-break: keep-all;
 }
 
 /* ---- 빈 상태 */
@@ -754,7 +771,12 @@ onMounted(() => load(queryPageId(), { initial: true }))
 }
 
 @media (max-width: 1199px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .columns,
+  .columns--half,
   .chats__list {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -784,17 +806,46 @@ onMounted(() => load(queryPageId(), { initial: true }))
     display: none;
   }
 
-  .graph {
-    gap: 16px;
+  .months {
+    gap: 8px;
+  }
+
+  /* 좁은 화면: 줄마다 [이름 · 횟수] 아래에 막대 */
+  .bars {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .bars__row {
+    display: grid;
+    grid-template-areas:
+      'name value'
+      'track track';
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    align-items: center;
+  }
+
+  .bars__name {
+    grid-area: name;
+  }
+
+  .bars__value {
+    grid-area: value;
+  }
+
+  .bars__track {
+    grid-area: track;
+  }
+
+  .reactions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .panel {
     padding: 20px;
-  }
-
-  /* Figma 390: 칸이 좁아 변화량은 다음 줄로 */
-  .mix__change {
-    display: block;
   }
 }
 </style>

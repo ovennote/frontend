@@ -118,7 +118,7 @@ watch(
 <template>
   <main class="book">
     <PageHeading
-      :crumbs="[{ label: '나의 연구실', to: { name: 'lab' } }, { label: '나만의 레시피북' }]"
+      :crumbs="[{ label: '대시보드', to: { name: 'dashboard' } }, { label: '나만의 레시피북' }]"
       title="나만의 레시피북"
       lead="다시 꺼내 굽고 싶은 순간을 모았어요."
     />
