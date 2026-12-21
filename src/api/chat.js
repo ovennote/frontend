@@ -47,6 +47,14 @@ export const chatApi = {
 
   deleteSession: (sessionId) => client.delete(`/chat/sessions/${sessionId}/`),
 
+  // 대화 1개 { sessionId, title, versionId, lastMessageAt, summary, savedAt } (OVENOTE-164)
+  getSession: (sessionId) => client.get(`/chat/sessions/${sessionId}/`).then((r) => r.data),
+
+  // 대화로 기록하기: 대화에서 정한 바꿀 값 제안 { sessionId, baseVersionId, baseVersionNo, suggestions }
+  // pageId 페이지의 최근 버전과 비교한다. 제안은 저장되지 않고, 화면에서 눌러야 칸에 들어간다
+  recordDraft: (sessionId, pageId = null) =>
+    client.post(`/chat/sessions/${sessionId}/record-draft/`, pageId ? { pageId } : {}).then((r) => r.data),
+
   // 대화 기록 전부(오래된 순). 하루 제한이 있어 길지 않지만 50개씩 끝까지 받는다
   async listAllMessages(sessionId) {
     const items = []

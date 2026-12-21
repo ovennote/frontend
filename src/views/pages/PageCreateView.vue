@@ -16,6 +16,7 @@ import PillButton from '@/components/common/PillButton.vue'
 import { pagesApi } from '@/api/pages'
 import { recipesApi } from '@/api/recipes'
 import { parseApiError } from '@/utils/apiErrors'
+import { chatSessionIdFrom } from '@/utils/chatDraft'
 import {
   PAGE_GOAL_MAX,
   PAGE_TITLE_MAX,
@@ -137,13 +138,23 @@ async function onSubmit() {
   try {
     const page = await pagesApi.createPage(toCreatePayload(form))
     // 레시피를 골랐으면 그 레시피를 채운 ver.1 작성으로 간다
+    // 챗봇의 '이 대화로 기록하기'에서 왔으면 대화도 이어 준다 (OVENOTE-165)
+    const chatSessionId = route.query.next === 'write' ? chatSessionIdFrom(route.query) : null
+    const chatQuery = chatSessionId ? { chatSessionId: String(chatSessionId) } : {}
     if (form.recipeId) {
-      router.replace({ name: 'version-create', params: { pageId: page.pageId }, query: { recipeId: form.recipeId } })
+      router.replace({
+        name: 'version-create',
+        params: { pageId: page.pageId },
+        query: { recipeId: form.recipeId, ...chatQuery },
+      })
       return
     }
     // '기록하기'에서 왔으면 만든 페이지의 첫 기록 작성으로 바로 간다
-    const next = route.query.next === 'write' ? 'version-create' : 'page-detail'
-    router.replace({ name: next, params: { pageId: page.pageId } })
+    if (route.query.next === 'write') {
+      router.replace({ name: 'version-create', params: { pageId: page.pageId }, query: chatQuery })
+      return
+    }
+    router.replace({ name: 'page-detail', params: { pageId: page.pageId } })
   } catch (error) {
     const { fieldErrors, message } = parseApiError(error, ['menuId', 'title', 'goal'])
     Object.assign(errors, fieldErrors)

@@ -1,0 +1,84 @@
+// 대화로 기록하기 (OVENOTE-165, API 명세 14장 record-draft)
+// 챗봇 대화를 저장한 뒤 새 버전 작성 화면으로 넘어가, 요약과 몽실이가 고른 '바꿔 볼 값'을 보여 준다.
+// 제안은 사용자가 [적용]을 눌러야 입력칸에 들어간다.
+import { VERSION_TEXT_MAX } from '@/utils/version'
+
+export const CHAT_MEMO_PREFIX = '몽실이와 나눈 대화: '
+
+// 챗봇 화면 → 기록하기. 참고하던 페이지가 있으면 그 페이지의 새 버전, 없으면 페이지 고르기
+export function recordRoute(pageId, sessionId) {
+  const query = { chatSessionId: String(sessionId) }
+  if (pageId) return { name: 'version-create', params: { pageId: String(pageId) }, query }
+  return { name: 'write', query }
+}
+
+// 주소의 ?chatSessionId= → 숫자 또는 null
+export function chatSessionIdFrom(query) {
+  const id = Number(query?.chatSessionId)
+  return Number.isInteger(id) && id > 0 ? id : null
+}
+
+// '추가 정보' 칸에 미리 넣을 글. 길이 제한을 넘지 않게 자른다
+export function chatMemo(summary) {
+  const text = String(summary ?? '').trim()
+  if (!text) return ''
+  const memo = `${CHAT_MEMO_PREFIX}${text}`
+  return memo.length <= VERSION_TEXT_MAX ? memo : `${memo.slice(0, VERSION_TEXT_MAX - 1)}…`
+}
+
+function withUnit(value, unit) {
+  if (value === null || value === undefined || value === '') return ''
+  return `${value}${unit ?? ''}`
+}
+
+// 제안 한 줄: { label, before: '175℃' | '없음' | '새 재료', after: '165℃' }
+export function formatSuggestion(s) {
+  const before = withUnit(s.before, s.beforeUnit)
+  return {
+    label: s.label,
+    before: before || (s.kind === 'ingredient' ? '새 재료' : '없음'),
+    after: withUnit(s.after, s.unit),
+  }
+}
+
+const sameNumber = (a, b) => a !== '' && a !== null && a !== undefined && Number(a) === Number(b)
+const findIngredient = (form, name) => form.ingredients.findIndex((i) => i.name.trim() === name)
+const isBlankRow = (row) => !row.name.trim() && !String(row.amount ?? '').trim() && !row.unit.trim()
+
+// 이미 칸에 그 값이 들어가 있나 (적용했거나 사용자가 같은 값으로 고친 경우)
+export function isSuggestionApplied(form, s) {
+  if (s.kind === 'bake') {
+    return s.field === 'restType' ? form.restType === s.after : sameNumber(form[s.field], s.after)
+  }
+  const index = findIngredient(form, s.field)
+  if (index < 0) return false
+  const row = form.ingredients[index]
+  return sameNumber(row.amount, s.after) && row.unit.trim() === (s.unit ?? '')
+}
+
+// 제안을 입력칸에 넣는다. 바뀐 칸의 오류 키를 돌려준다(화면이 오류 문구를 지우게)
+export function applySuggestion(form, s) {
+  if (s.kind === 'bake') {
+    form[s.field] = s.field === 'restType' ? s.after : String(s.after)
+    return s.field
+  }
+  const row = { name: s.field, amount: String(s.after), unit: s.unit ?? '' }
+  const index = findIngredient(form, s.field)
+  if (index >= 0) {
+    Object.assign(form.ingredients[index], { amount: row.amount, unit: row.unit })
+  } else {
+    const blank = form.ingredients.findIndex(isBlankRow) // 비어 있는 줄이 있으면 거기에
+    if (blank >= 0) Object.assign(form.ingredients[blank], row)
+    else form.ingredients.push(row)
+  }
+  return 'ingredients'
+}
+
+// 제안 상태 안내 한 줄
+export function draftStatus({ loading, error, suggestions, baseVersionNo }) {
+  if (loading) return '몽실이가 대화에서 바꿔 볼 값을 고르고 있어요…'
+  if (error) return error
+  if (!suggestions?.length) return '대화에서 숫자로 정한 값이 없어요. 바꾼 부분은 직접 적어 주세요.'
+  const base = baseVersionNo ? `ver.${baseVersionNo}와 비교해 ` : ''
+  return `${base}바꿔 볼 값을 골랐어요. [적용]을 눌러야 칸에 들어가요.`
+}

@@ -5,7 +5,8 @@
      OVENOTE-160: 메신저처럼 바꿈 — 몽실이(AI)는 왼쪽, 쿠키(나)는 오른쪽 프로필 사진 + 말풍선.
      대화창은 정해진 높이 안에서 스크롤하고, 맨 아래를 보고 있을 때만 새 글을 따라 내려간다.
      OVENOTE-163: 화면을 열면 늘 새 대화. 나가면 대화가 초기화되고, [대화 저장]을 누른 대화만 AI 요약으로 대시보드에 남는다.
-     저장하지 않은 대화가 있으면 다른 화면으로 가거나 탭을 닫을 때 확인 창을 띄운다. -->
+     저장하지 않은 대화가 있으면 다른 화면으로 가거나 탭을 닫을 때 확인 창을 띄운다.
+     OVENOTE-165: [이 대화로 기록하기] → 대화를 저장하고 참고하던 페이지의 새 기록(없으면 페이지 고르기)으로 넘어간다. -->
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
@@ -22,6 +23,7 @@ import { usersApi } from '@/api/users'
 import { versionsApi } from '@/api/versions'
 import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
+import { recordRoute } from '@/utils/chatDraft'
 import {
   CHAT_CONTENT_MAX,
   CHAT_LEAVE_CONFIRM,
@@ -88,6 +90,8 @@ const ovenLines = computed(() => ovenNoteLines(oven.value))
 const selectedPage = computed(() => pages.value.find((p) => String(p.pageId) === selectedPageId.value))
 const unsaved = computed(() => hasUnsavedChat(messages.value.length, savedMessageCount.value))
 const canSave = computed(() => !!sessionId.value && unsaved.value && !sending.value && !saving.value)
+const canRecord = computed(() => !!sessionId.value && messages.value.length > 0 && !sending.value && !saving.value)
+const recording = ref(false) // 기록하기로 넘어가려고 저장 중
 const saveStatus = computed(() =>
   chatSaveStatus({
     messageCount: messages.value.length,
@@ -270,19 +274,33 @@ async function send() {
   }
 }
 
-// AI가 대화를 요약해 저장 → 대시보드 '저장한 몽실이 대화'에 들어간다
+// AI가 대화를 요약해 저장 → 대시보드 '저장한 몽실이 대화'에 들어간다. 저장했으면 true
 async function save() {
-  if (!canSave.value) return
+  if (!canSave.value) return !unsaved.value
   saving.value = true
   saveError.value = ''
   const count = messages.value.length
   try {
     saved.value = await chatApi.saveSession(sessionId.value)
     savedMessageCount.value = count
+    return true
   } catch (err) {
     saveError.value = parseApiError(err).message
+    return false
   } finally {
     saving.value = false
+  }
+}
+
+// 이 대화로 기록하기 (OVENOTE-165): 먼저 저장(요약)해 두고 기록 화면으로. 저장했으니 나가기 확인 창은 뜨지 않는다
+async function recordFromChat() {
+  if (!canRecord.value) return
+  recording.value = true
+  try {
+    if (!(await save())) return
+    await router.push(recordRoute(appliedPageId.value, sessionId.value))
+  } finally {
+    recording.value = false
   }
 }
 
@@ -345,17 +363,29 @@ onBeforeUnmount(() => {
           </p>
           <div class="keep__row">
             <p class="keep__status" role="status">{{ saveStatus }}</p>
-            <PillButton
-              class="keep__save"
-              variant="surface"
-              :arrow="false"
-              :loading="saving"
-              :disabled="!canSave"
-              @click="save"
-            >
-              {{ saved && !unsaved ? '저장됨' : '대화 저장' }}
-            </PillButton>
+            <div class="keep__actions">
+              <PillButton
+                class="keep__save"
+                variant="surface"
+                :arrow="false"
+                :loading="saving && !recording"
+                :disabled="!canSave"
+                @click="save"
+              >
+                {{ saved && !unsaved ? '저장됨' : '대화 저장' }}
+              </PillButton>
+              <PillButton
+                class="keep__save"
+                :arrow="false"
+                :loading="recording"
+                :disabled="!canRecord"
+                @click="recordFromChat"
+              >
+                이 대화로 기록하기
+              </PillButton>
+            </div>
           </div>
+          <p class="keep__hint">기록하기를 누르면 대화를 저장하고, 몽실이가 고른 바꿔 볼 값을 기록 화면에 함께 보여 줘요.</p>
           <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
         </div>
 
@@ -798,6 +828,22 @@ onBeforeUnmount(() => {
   word-break: keep-all;
 }
 
+.keep__actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.keep__hint {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
 .keep__save {
   flex: none;
   height: 44px;
@@ -1025,6 +1071,19 @@ onBeforeUnmount(() => {
 
   .keep {
     padding: 12px;
+  }
+
+  .keep__row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .keep__actions {
+    justify-content: stretch;
+  }
+
+  .keep__actions .keep__save {
+    flex: 1;
   }
 }
 </style>
