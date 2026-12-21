@@ -94,7 +94,7 @@ function goCreatePage() {
         </ul>
         <p v-if="total > items.length" class="status">최근 페이지 {{ items.length }}개만 보여요. 나머지는 나의 연구실에서 열어 주세요.</p>
         <button type="button" class="new" @click="goCreatePage">
-          <LineIcon name="plus" :size="20" /> 새 메뉴라면 새 베이킹 페이지 만들기
+          <LineIcon name="plus" :size="20" /> 새 베이킹 페이지 만들기
         </button>
       </template>
     </template>
