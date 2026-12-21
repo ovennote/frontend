@@ -30,7 +30,7 @@ describe('nav', () => {
   })
 
   it('GNB 메뉴 순서는 Figma 그대로', () => {
-    expect(NAV_ITEMS.map((i) => i.label)).toEqual(['레시피 탐색', '나의 연구실', 'AI 베이킹', '대시보드', '레시피북'])
+    expect(NAV_ITEMS.map((i) => i.label)).toEqual(['레시피 탐색', '나의 연구실', 'AI 베이킹', '대시보드'])
   })
 
   it('활성 메뉴는 meta.nav', () => {

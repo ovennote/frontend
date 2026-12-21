@@ -105,7 +105,7 @@ export const routes = [
     path: '/recipe-book',
     name: 'recipe-book',
     component: () => import('@/views/recipeBook/RecipeBookView.vue'),
-    meta: { requiresAuth: true, nav: 'book' },
+    meta: { requiresAuth: true, nav: 'dashboard' }, // 상단 메뉴 대신 대시보드에서 들어감 (OVENOTE-169)
   },
 
   {

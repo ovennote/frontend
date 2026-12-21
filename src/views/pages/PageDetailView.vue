@@ -1,11 +1,14 @@
 <!-- 베이킹 페이지 상세 + 관리(수정·삭제). Figma: v2 · series / 나의 초코칩 쿠키 연구 (1440 · 390)
-     버전 기록은 OVENOTE-72에서 연결. '버전 나란히 비교'는 OVENOTE-102 비교 화면으로 간다. -->
+     버전 기록은 OVENOTE-72에서 연결. '버전 나란히 비교'는 OVENOTE-102 비교 화면으로 간다.
+     OVENOTE-169: 대시보드에 있던 목표 달성도 그래프·버전별 재료 배합 변화를 이 노트 안으로 옮김 -->
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import mongsilRetry from '@/assets/images/characters/mongsil/retry.png'
 import cookieNoResults from '@/assets/images/characters/cookie/no-results.png'
+import IngredientChangeTable from '@/components/charts/IngredientChangeTable.vue'
+import RatingGraph from '@/components/charts/RatingGraph.vue'
 import BaseField from '@/components/common/BaseField.vue'
 import LineIcon from '@/components/common/LineIcon.vue'
 import NoteCard from '@/components/common/NoteCard.vue'
@@ -364,6 +367,18 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
         </NoteCard>
       </div>
 
+      <!-- 이 노트의 흐름 (OVENOTE-169): 버전별 별점 · 재료 배합 변화. 남이 보면 공개 버전만 -->
+      <div v-if="page.versions.length" class="progress">
+        <section class="progress__panel" aria-labelledby="goal-graph-title">
+          <h2 id="goal-graph-title" class="progress__title">목표 달성도</h2>
+          <RatingGraph :ratings="page.versions" />
+        </section>
+        <section class="progress__panel" aria-labelledby="mix-title">
+          <h2 id="mix-title" class="progress__title">버전별 재료 배합 변화</h2>
+          <IngredientChangeTable :changes="page.ingredientChanges" />
+        </section>
+      </div>
+
       <section class="versions" aria-labelledby="versions-title">
         <h2 id="versions-title" class="versions__title">차곡차곡 쌓인 버전</h2>
         <p v-if="!page.versions.length" class="versions__empty">아직 기록한 버전이 없어요.</p>
@@ -536,6 +551,44 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
   font-weight: 700;
   font-size: 26px;
   line-height: 1.25;
+}
+
+.progress {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-24);
+  align-items: start;
+}
+
+.progress__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-20);
+  background: var(--color-surface);
+}
+
+.progress__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 26px;
+  line-height: 1.25;
+}
+
+@media (max-width: 1199px) {
+  .progress {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .progress__panel {
+    padding: 20px;
+  }
 }
 
 .versions {

@@ -7,8 +7,8 @@ export const NAV_ITEMS = [
   { key: 'lab', label: '나의 연구실', to: { name: 'lab' } },
   { key: 'ai', label: 'AI 베이킹', to: { name: 'ai-baking' } },
   { key: 'dashboard', label: '대시보드', to: { name: 'dashboard' } },
-  { key: 'book', label: '레시피북', to: { name: 'recipe-book' } },
 ]
+// 레시피북은 상단 메뉴에서 빼고 대시보드의 '나의 레시피북'에서 들어간다 (OVENOTE-169)
 
 // GNB의 '기록하기': 어느 베이킹 페이지에 기록할지 고른 뒤 버전 작성(OVENOTE-72)으로
 export const WRITE_ITEM = { key: 'write', label: '기록하기', to: { name: 'write' } }

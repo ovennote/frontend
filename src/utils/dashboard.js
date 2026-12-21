@@ -9,17 +9,22 @@ export const INGREDIENT_COLUMNS = 2
 
 const MINUS = '−' // Figma 표기: 80 g (−10 g)
 
-// 통계 카드 3장: [{ key, label, value, note }]
-export function statCards(stats) {
+// 통계 카드 4장 (OVENOTE-169 전체 현황): [{ key, label, value, note }]
+export function statCards(stats, overview) {
   const s = stats ?? {}
+  const o = overview ?? {}
+  const pageNote = s.pageCount
+    ? `진행 중 ${o.inProgressCount ?? 0} · 완료 ${o.doneCount ?? 0}`
+    : '첫 베이킹 노트를 만들어 보세요'
   return [
+    { key: 'pages', label: '베이킹 노트', value: s.pageCount ?? 0, note: pageNote },
+    { key: 'versions', label: '누적 기록', value: s.versionCount ?? 0, note: monthNote(s) },
     {
-      key: 'pages',
-      label: '베이킹 페이지',
-      value: s.pageCount ?? 0,
-      note: s.pageCount ? '나만의 레시피가 자라는 중' : '첫 베이킹 페이지를 만들어 보세요',
+      key: 'rating',
+      label: '평균 별점',
+      value: typeof o.averageRating === 'number' ? o.averageRating.toFixed(1) : '—',
+      note: o.ratedCount ? `별점을 남긴 기록 ${o.ratedCount}개` : '기록에 별점을 남기면 평균이 보여요',
     },
-    { key: 'versions', label: '누적 버전', value: s.versionCount ?? 0, note: monthNote(s) },
     {
       key: 'overcome',
       label: '극복 완료',
@@ -110,4 +115,116 @@ function savedDate(iso) {
   if (Number.isNaN(d.getTime())) return ''
   const pad = (n) => String(n).padStart(2, '0')
   return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} 저장`
+}
+
+// ---- 전체 현황 (OVENOTE-169, API 명세 15장 overview) ----
+
+export const ACTIVITY_BAR_MAX_PX = 120
+
+// 월별 기록 막대: 가장 많이 구운 달을 최대 높이로. 0번인 달은 자리만 보이는 얇은 막대
+export function activityBars(activity) {
+  const rows = activity ?? []
+  const max = Math.max(1, ...rows.map((r) => r.versionCount ?? 0))
+  return rows.map((r) => {
+    const count = r.versionCount ?? 0
+    const month = Number(String(r.month).split('-')[1])
+    const label = Number.isInteger(month) && month > 0 ? `${month}월` : r.month
+    const average = typeof r.averageRating === 'number' ? r.averageRating.toFixed(1) : ''
+    return {
+      month: r.month,
+      label,
+      count,
+      height: count ? Math.max(BAR_EMPTY_PX, Math.round((count / max) * ACTIVITY_BAR_MAX_PX)) : BAR_EMPTY_PX,
+      average,
+      ariaLabel: `${label} 기록 ${count}개${average ? `, 평균 별점 ${average}점` : ''}`,
+    }
+  })
+}
+
+// 최근 6개월 합계 문구
+export function activitySummary(activity) {
+  const rows = activity ?? []
+  const total = rows.reduce((sum, r) => sum + (r.versionCount ?? 0), 0)
+  if (!total) return '최근 6개월 동안 남긴 기록이 없어요.'
+  const best = rows.reduce((a, b) => ((b.versionCount ?? 0) >= (a.versionCount ?? 0) ? b : a))
+  const month = Number(String(best.month).split('-')[1])
+  return `최근 6개월 동안 ${total}번 구웠어요. ${month}월에 가장 많이 구웠어요.`
+}
+
+// 이어서 구울 노트: 진행 중인 노트를 마지막으로 구운 순으로 limit개 (pages는 서버가 이미 그 순서)
+export function continuePages(pages, limit = 3, now = new Date()) {
+  return (pages ?? [])
+    .filter((p) => p.status !== 'done')
+    .slice(0, limit)
+    .map((p) => ({
+      pageId: p.pageId,
+      title: p.title,
+      menuName: p.menu?.name ?? '',
+      overcome: Boolean(p.overcome),
+      meta: [
+        p.versionCount ? `기록 ${p.versionCount}개` : '아직 기록 없음',
+        Number.isInteger(p.latestRating) ? `최근 별점 ${p.latestRating}점` : '',
+        daysAgo(p.lastBakedAt, now),
+      ].filter(Boolean).join(' · '),
+    }))
+}
+
+function daysAgo(iso, now) {
+  const d = new Date(iso)
+  if (!iso || Number.isNaN(d.getTime())) return ''
+  const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const days = Math.round((start(now) - start(d)) / 86400000)
+  if (days <= 0) return '오늘 구움'
+  if (days === 1) return '어제 구움'
+  return `${days}일 전에 구움`
+}
+
+// 가로 막대 줄: 가장 큰 값을 100%로
+function barRows(items, valueOf) {
+  const list = items ?? []
+  const max = Math.max(1, ...list.map(valueOf))
+  return list.map((item) => ({ item, percent: Math.round((valueOf(item) / max) * 100) }))
+}
+
+// 자주 만난 증상: [{ key, name, menuName, count, percent, resolved, countLabel }]
+export function symptomRows(symptoms) {
+  return barRows(symptoms, (s) => s.count ?? 0).map(({ item, percent }) => ({
+    key: item.symptomId,
+    name: item.name,
+    menuName: item.menuName,
+    count: item.count,
+    countLabel: `${item.count}번`,
+    percent,
+    resolved: Boolean(item.resolved),
+  }))
+}
+
+// 내가 자주 바꾼 조건: 비교한 버전 쌍 중 몇 번 바꿨는지
+export function changeRows(changes) {
+  const compared = changes?.comparedCount ?? 0
+  return barRows(changes?.items, (c) => c.count ?? 0).map(({ item, percent }) => ({
+    key: item.field,
+    label: item.label,
+    count: item.count,
+    countLabel: compared ? `${item.count}번 / ${compared}번 중` : `${item.count}번`,
+    percent,
+  }))
+}
+
+// 한 번에 하나만 바꿨는지 보는 문구 (한 번에 하나씩 바꾸기가 서비스의 핵심 습관)
+export function changeHint(changes) {
+  const compared = changes?.comparedCount ?? 0
+  if (!compared) return '같은 노트에 기록이 2개 이상 쌓이면, 무엇을 주로 바꿨는지 보여 드려요.'
+  return '한 번에 한 가지씩 바꾸면 무엇이 효과가 있었는지 알기 쉬워요.'
+}
+
+// 받은 반응 숫자 줄
+export function reactionItems(reactions) {
+  const r = reactions ?? {}
+  return [
+    { key: 'likes', label: '받은 좋아요', value: r.likesReceived ?? 0 },
+    { key: 'comments', label: '받은 댓글', value: r.commentsReceived ?? 0 },
+    { key: 'bookmarks', label: '내 노트를 담은 사람', value: r.bookmarksReceived ?? 0 },
+    { key: 'followers', label: '팔로워', value: r.followerCount ?? 0 },
+  ]
 }
