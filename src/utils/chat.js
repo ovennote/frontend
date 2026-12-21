@@ -89,3 +89,23 @@ export const SCROLL_STICK_GAP = 48 // px
 export function isNearBottom({ scrollTop, scrollHeight, clientHeight }, gap = SCROLL_STICK_GAP) {
   return scrollHeight - scrollTop - clientHeight <= gap
 }
+
+// 대화 저장·초기화 (OVENOTE-163). 페이지를 나가면 대화는 화면에서 사라지고, 저장한 대화만 요약으로 대시보드에 남는다
+export const CHAT_RESET_NOTICE = '페이지를 나가면 대화가 초기화돼요. 남기고 싶은 대화는 저장해 두세요.'
+export const CHAT_LEAVE_CONFIRM = '저장하지 않은 대화는 사라져요. 그래도 나갈까요?'
+export const CHAT_RESET_CONFIRM = '저장하지 않은 대화는 사라져요. 새 대화를 시작할까요?'
+
+// 마지막으로 저장했을 때보다 화면의 대화가 늘었으면 '저장 안 됨'
+// (보내다 실패한 글은 화면에서 빠지므로 개수만 비교해도 된다)
+export function hasUnsavedChat(messageCount, savedMessageCount) {
+  return messageCount > 0 && messageCount !== savedMessageCount
+}
+
+// 저장 버튼 옆 상태 한 줄
+export function chatSaveStatus({ messageCount, savedMessageCount, saving }) {
+  if (saving) return '몽실이가 대화를 요약하고 있어요…'
+  if (!messageCount) return '질문을 보내면 저장할 수 있어요.'
+  if (!savedMessageCount) return '아직 저장하지 않은 대화예요.'
+  if (messageCount === savedMessageCount) return '저장했어요. 대시보드에서 다시 볼 수 있어요.'
+  return '저장한 뒤 새로 나눈 이야기가 있어요. 다시 저장하면 요약이 바뀌어요.'
+}

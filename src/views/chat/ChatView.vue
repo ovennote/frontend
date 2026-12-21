@@ -3,10 +3,12 @@
      API 명세 14장: 답은 SSE로 글자가 흘러나오고, 질문·답은 답이 끝난 뒤 서버에 함께 저장된다.
      내 버전 화면에서 열면 ?versionId= 로 그 기록을 보며 이야기한다("굽는 중" 모드).
      OVENOTE-160: 메신저처럼 바꿈 — 몽실이(AI)는 왼쪽, 쿠키(나)는 오른쪽 프로필 사진 + 말풍선.
-     대화창은 정해진 높이 안에서 스크롤하고, 맨 아래를 보고 있을 때만 새 글을 따라 내려간다. -->
+     대화창은 정해진 높이 안에서 스크롤하고, 맨 아래를 보고 있을 때만 새 글을 따라 내려간다.
+     OVENOTE-163: 화면을 열면 늘 새 대화. 나가면 대화가 초기화되고, [대화 저장]을 누른 대화만 AI 요약으로 대시보드에 남는다.
+     저장하지 않은 대화가 있으면 다른 화면으로 가거나 탭을 닫을 때 확인 창을 띄운다. -->
 <script setup>
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 
 import cookieAvatar from '@/assets/images/characters/cookie/talking.png'
 import mongsilAvatar from '@/assets/images/characters/mongsil/talking.png'
@@ -22,9 +24,14 @@ import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
 import {
   CHAT_CONTENT_MAX,
+  CHAT_LEAVE_CONFIRM,
   CHAT_NOTICE,
+  CHAT_RESET_CONFIRM,
+  CHAT_RESET_NOTICE,
   QUICK_PROMPTS,
   chatGreeting,
+  chatSaveStatus,
+  hasUnsavedChat,
   isNearBottom,
   ovenNoteLines,
   pageOptions,
@@ -44,6 +51,7 @@ const loadError = ref('')
 const pages = ref([]) // 내 베이킹 페이지 (참고할 페이지 선택지)
 const oven = ref(null)
 const selectedPageId = ref('')
+const appliedPageId = ref('') // 지금 대화가 참고하는 페이지. 바꾸기를 취소하면 선택을 되돌린다
 const refVersion = ref(null) // 함께 참고하는 버전(VersionDetail). 대화를 시작할 때 versionId로 보낸다
 const refPicked = ref(false) // 기록 화면에서 골라 온 버전이면 true (아니면 페이지의 최근 버전)
 const refLoading = ref(false)
@@ -55,6 +63,12 @@ const draftError = ref('')
 const sendError = ref('')
 const sending = ref(false)
 const notice = ref('')
+
+// 대화 저장 (OVENOTE-163)
+const saving = ref(false)
+const saveError = ref('')
+const saved = ref(null) // 마지막 저장 결과 { title, summary, savedAt, ... }
+const savedMessageCount = ref(0) // 저장할 때 화면에 있던 글 수
 
 const askEl = ref(null)
 const listEl = ref(null)
@@ -72,10 +86,15 @@ const options = computed(() => pageOptions(pages.value, currentPage.value))
 const refLines = computed(() => referenceLines(refVersion.value, { picked: refPicked.value }))
 const ovenLines = computed(() => ovenNoteLines(oven.value))
 const selectedPage = computed(() => pages.value.find((p) => String(p.pageId) === selectedPageId.value))
-
-function toMessage(item) {
-  return { key: `m${item.messageId}`, role: item.role, content: item.content, sources: item.sources ?? [] }
-}
+const unsaved = computed(() => hasUnsavedChat(messages.value.length, savedMessageCount.value))
+const canSave = computed(() => !!sessionId.value && unsaved.value && !sending.value && !saving.value)
+const saveStatus = computed(() =>
+  chatSaveStatus({
+    messageCount: messages.value.length,
+    savedMessageCount: savedMessageCount.value,
+    saving: saving.value,
+  }),
+)
 
 function resetConversation() {
   controller?.abort()
@@ -83,6 +102,14 @@ function resetConversation() {
   messages.value = []
   sendError.value = ''
   atBottom.value = true
+  saved.value = null
+  savedMessageCount.value = 0
+  saveError.value = ''
+}
+
+// 저장하지 않은 대화가 사라질 때 한 번 묻는다. 계속하면 true
+function confirmDiscard(message = CHAT_LEAVE_CONFIRM) {
+  return !unsaved.value || window.confirm(message)
 }
 
 // 버전 하나를 참고 기록으로. 볼 수 없으면(지워짐 등) 참고 없이
@@ -97,20 +124,11 @@ async function useVersion(versionId, { picked }) {
     refVersion.value = version
     refPicked.value = picked
     selectedPageId.value = String(version.pageId)
+    appliedPageId.value = selectedPageId.value
   } catch {
     refVersion.value = null
     refPicked.value = false
   }
-}
-
-// 지난 대화 이어 보기: 가장 최근 대화와 그 대화가 보던 기록
-async function restoreLatest() {
-  const { items } = await chatApi.listSessions({ size: 1 })
-  const last = items[0]
-  if (!last) return
-  sessionId.value = last.sessionId
-  messages.value = (await chatApi.listAllMessages(last.sessionId)).map(toMessage)
-  await useVersion(last.versionId, { picked: true })
 }
 
 async function load() {
@@ -120,6 +138,7 @@ async function load() {
   refVersion.value = null
   refPicked.value = false
   selectedPageId.value = ''
+  appliedPageId.value = ''
   try {
     const [pageList, myOven] = await Promise.all([
       pagesApi.listMyPages({ size: PAGE_LIST_SIZE }),
@@ -128,18 +147,22 @@ async function load() {
     pages.value = pageList.items
     oven.value = myOven
     const fromRecord = Number(route.query.versionId)
+    // 지난 대화는 불러오지 않는다: 화면을 열 때마다 새 대화 (OVENOTE-163)
     if (fromRecord) await useVersion(fromRecord, { picked: true })
-    else await restoreLatest()
   } catch (error) {
     loadError.value = parseApiError(error).message
   } finally {
     loading.value = false
-    scrollToLatest({ force: true }) // 지난 대화는 가장 최근 글부터 보이게
   }
 }
 
 // 참고할 페이지를 바꾸면 그 페이지의 최근 버전을 보고 새 대화를 시작한다
 async function onPageChange() {
+  if (!confirmDiscard(CHAT_RESET_CONFIRM)) {
+    selectedPageId.value = appliedPageId.value
+    return
+  }
+  appliedPageId.value = selectedPageId.value
   const page = selectedPage.value
   const hadMessages = messages.value.length > 0
   resetConversation()
@@ -156,6 +179,7 @@ async function onPageChange() {
       const detail = await pagesApi.getPage(page.pageId)
       await useVersion(detail.versions.at(-1)?.versionId ?? null, { picked: false })
       selectedPageId.value = String(page.pageId) // 버전이 없어도 고른 페이지는 그대로
+      appliedPageId.value = selectedPageId.value
     } catch (error) {
       sendError.value = parseApiError(error).message
     } finally {
@@ -172,6 +196,7 @@ function focusInput() {
 }
 
 function startNewConversation() {
+  if (!confirmDiscard(CHAT_RESET_CONFIRM)) return
   resetConversation()
   notice.value = '새 대화를 시작했어요.'
   focusInput()
@@ -197,7 +222,7 @@ async function scrollToLatest({ force = false, smooth = false } = {}) {
 }
 
 async function send() {
-  if (sending.value) return
+  if (sending.value || saving.value) return
   const error = validateQuestion(draft.value)
   if (error) {
     draftError.value = error
@@ -206,6 +231,7 @@ async function send() {
   const content = draft.value.trim()
   sending.value = true
   sendError.value = ''
+  saveError.value = ''
   notice.value = ''
   draft.value = ''
 
@@ -244,6 +270,43 @@ async function send() {
   }
 }
 
+// AI가 대화를 요약해 저장 → 대시보드 '저장한 몽실이 대화'에 들어간다
+async function save() {
+  if (!canSave.value) return
+  saving.value = true
+  saveError.value = ''
+  const count = messages.value.length
+  try {
+    saved.value = await chatApi.saveSession(sessionId.value)
+    savedMessageCount.value = count
+  } catch (err) {
+    saveError.value = parseApiError(err).message
+  } finally {
+    saving.value = false
+  }
+}
+
+// 다른 화면으로 갈 때 (로그아웃으로 나가는 경우는 묻지 않는다)
+onBeforeRouteLeave(() => {
+  if (!auth.isLoggedIn) return true
+  return confirmDiscard()
+})
+
+// 같은 화면에서 주소의 기록(versionId)만 바뀌어도 대화가 새로 시작된다
+onBeforeRouteUpdate((to, from) => {
+  if (skipQueryReload || to.query.versionId === from.query.versionId) return true
+  return confirmDiscard(CHAT_RESET_CONFIRM)
+})
+
+// 새로고침·탭 닫기: 브라우저 기본 확인 창 (문구는 브라우저가 정한다)
+function onBeforeUnload(event) {
+  if (!unsaved.value) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
+
 watch(
   () => route.query.versionId,
   () => {
@@ -255,7 +318,10 @@ watch(
   },
   { immediate: true },
 )
-onBeforeUnmount(() => controller?.abort())
+onBeforeUnmount(() => {
+  controller?.abort()
+  window.removeEventListener('beforeunload', onBeforeUnload)
+})
 </script>
 
 <template>
@@ -271,6 +337,28 @@ onBeforeUnmount(() => controller?.abort())
 
     <div v-else class="columns">
       <NoteCard class="columns__main" title="나의 베이킹 대화">
+        <!-- 나가면 초기화 안내 + 저장 (OVENOTE-163) -->
+        <div class="keep" :class="{ 'keep--saved': saved && !unsaved }">
+          <p class="keep__notice">
+            <span class="keep__icon" aria-hidden="true">!</span>
+            {{ CHAT_RESET_NOTICE }}
+          </p>
+          <div class="keep__row">
+            <p class="keep__status" role="status">{{ saveStatus }}</p>
+            <PillButton
+              class="keep__save"
+              variant="surface"
+              :arrow="false"
+              :loading="saving"
+              :disabled="!canSave"
+              @click="save"
+            >
+              {{ saved && !unsaved ? '저장됨' : '대화 저장' }}
+            </PillButton>
+          </div>
+          <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
+        </div>
+
         <!-- 메신저형 대화창: 정해진 높이 안에서 스크롤 (OVENOTE-160) -->
         <div class="chat">
           <ol
@@ -331,6 +419,14 @@ onBeforeUnmount(() => controller?.abort())
           </button>
         </div>
 
+        <!-- 저장한 요약 미리보기: 대시보드에 이렇게 남는다 -->
+        <section v-if="saved" class="summary" aria-labelledby="summary-title">
+          <p class="summary__label">저장한 요약</p>
+          <h3 id="summary-title" class="summary__title">{{ saved.title }}</h3>
+          <p class="summary__text">{{ saved.summary }}</p>
+          <RouterLink class="summary__link" :to="{ name: 'dashboard' }">대시보드에서 보기</RouterLink>
+        </section>
+
         <p v-if="notice" class="notice" role="status">{{ notice }}</p>
 
         <div class="quick" role="group" aria-label="빠른 질문">
@@ -362,7 +458,7 @@ onBeforeUnmount(() => controller?.abort())
             <PillButton class="ask__send" type="submit" :arrow="false" :loading="sending">보내기</PillButton>
           </div>
           <p v-if="sendError" class="error" role="alert">{{ sendError }}</p>
-          <button v-if="messages.length && !sending" type="button" class="ask__new" @click="startNewConversation">
+          <button v-if="messages.length && !sending && !saving" type="button" class="ask__new" @click="startNewConversation">
             새 대화 시작
           </button>
         </form>
@@ -646,6 +742,108 @@ onBeforeUnmount(() => controller?.abort())
   font-size: var(--text-small);
 }
 
+/* 나가면 초기화 안내 + 저장 (OVENOTE-163) */
+.keep {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-12);
+  background: var(--color-peach);
+}
+
+.keep--saved {
+  background: var(--color-sage);
+}
+
+.keep__notice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0;
+  font-size: var(--text-label);
+  font-weight: 700;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.keep__icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--color-ink);
+  color: var(--color-surface);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.keep__row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.keep__status {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: var(--text-small);
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.keep__save {
+  flex: none;
+  height: 44px;
+  padding: 0 20px;
+}
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 16px 18px;
+  border: 1px dashed var(--color-line);
+  border-radius: var(--radius-12);
+  background: var(--color-surface);
+}
+
+.summary__label {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+
+.summary__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.summary__text {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.summary__link {
+  align-self: flex-start;
+  color: var(--color-primary);
+  font-size: var(--text-label);
+  font-weight: 700;
+}
+
 .notice {
   margin: 0;
   color: var(--color-muted);
@@ -679,6 +877,7 @@ onBeforeUnmount(() => controller?.abort())
 
 .quick__tag:focus-visible,
 .ask__new:focus-visible,
+.summary__link:focus-visible,
 .side__link:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
@@ -822,6 +1021,10 @@ onBeforeUnmount(() => controller?.abort())
 
   .msg__bubble {
     padding: 10px 14px;
+  }
+
+  .keep {
+    padding: 12px;
   }
 }
 </style>

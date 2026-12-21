@@ -9,6 +9,8 @@ import {
   referenceLines,
   validateQuestion,
   isNearBottom,
+  hasUnsavedChat,
+  chatSaveStatus,
 } from '../chat'
 
 describe('parseSse', () => {
@@ -117,5 +119,32 @@ describe('isNearBottom', () => {
 
   it('내용이 창보다 짧으면 늘 맨 아래', () => {
     expect(isNearBottom({ scrollTop: 0, scrollHeight: 300, clientHeight: 500 })).toBe(true)
+  })
+})
+
+describe('hasUnsavedChat (OVENOTE-163)', () => {
+  it('대화가 없으면 저장할 것도 없다', () => {
+    expect(hasUnsavedChat(0, 0)).toBe(false)
+  })
+  it('저장한 적 없거나 저장 뒤 글이 늘면 저장 안 됨', () => {
+    expect(hasUnsavedChat(2, 0)).toBe(true)
+    expect(hasUnsavedChat(4, 2)).toBe(true)
+  })
+  it('저장한 때와 글 수가 같으면 저장됨', () => {
+    expect(hasUnsavedChat(4, 4)).toBe(false)
+  })
+})
+
+describe('chatSaveStatus (OVENOTE-163)', () => {
+  it('상태별 한 줄', () => {
+    expect(chatSaveStatus({ messageCount: 0, savedMessageCount: 0, saving: false })).toBe(
+      '질문을 보내면 저장할 수 있어요.',
+    )
+    expect(chatSaveStatus({ messageCount: 2, savedMessageCount: 0, saving: false })).toBe(
+      '아직 저장하지 않은 대화예요.',
+    )
+    expect(chatSaveStatus({ messageCount: 2, savedMessageCount: 0, saving: true })).toContain('요약')
+    expect(chatSaveStatus({ messageCount: 2, savedMessageCount: 2, saving: false })).toContain('대시보드')
+    expect(chatSaveStatus({ messageCount: 4, savedMessageCount: 2, saving: false })).toContain('다시 저장')
   })
 })

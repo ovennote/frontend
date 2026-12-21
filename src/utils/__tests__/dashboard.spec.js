@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
-import { BAR_EMPTY_PX, BAR_MAX_PX, ingredientCell, ingredientTable, monthNote, ratingBars, statCards } from '../dashboard'
+import {
+  BAR_EMPTY_PX,
+  BAR_MAX_PX,
+  ingredientCell,
+  ingredientTable,
+  monthNote,
+  ratingBars,
+  savedChatItems,
+  savedChatMore,
+  statCards,
+} from '../dashboard'
 
 describe('dashboard utils', () => {
   it('통계 카드: Figma 문구, 0이면 안내 문구', () => {
@@ -75,5 +85,39 @@ describe('dashboard utils', () => {
     expect(table.rows.map((r) => r.name)).toEqual(['박력분', '초코칩'])
     expect(table.rows[1].cells.map((c) => [c.text, c.change])).toEqual([['—', ''], ['50 g', ''], ['60 g', '(+10 g)']])
     expect(ingredientTable(undefined)).toEqual({ columns: [], rows: [], hidden: 0 })
+  })
+})
+
+describe('savedChatItems (OVENOTE-163)', () => {
+  it('제목·요약·날짜·말 수를 카드 줄로', () => {
+    const [item] = savedChatItems([
+      {
+        sessionId: 3,
+        title: ' 반죽이 질어요 ',
+        summary: '버터 온도를 낮추기로 했어요.',
+        versionId: 7,
+        messageCount: 6,
+        savedAt: '2026-12-21T03:00:00Z',
+      },
+    ])
+    expect(item).toMatchObject({ sessionId: 3, title: '반죽이 질어요', versionId: 7 })
+    expect(item.meta).toMatch(/^2026\.12\.21 저장 · 말 6개$/)
+  })
+  it('제목이 비면 기본 제목, 기록이 없으면 versionId null', () => {
+    const [item] = savedChatItems([{ sessionId: 1, title: '', summary: '', messageCount: 2, savedAt: null }])
+    expect(item.title).toBe('몽실이와 나눈 대화')
+    expect(item.versionId).toBeNull()
+    expect(item.meta).toBe('말 2개')
+  })
+  it('없으면 빈 목록', () => {
+    expect(savedChatItems(undefined)).toEqual([])
+  })
+})
+
+describe('savedChatMore (OVENOTE-163)', () => {
+  it('보여 준 것보다 많을 때만 남은 개수', () => {
+    expect(savedChatMore(5, 3)).toBe('이 밖에 2개의 대화를 더 저장해 두었어요.')
+    expect(savedChatMore(3, 3)).toBe('')
+    expect(savedChatMore(undefined, 0)).toBe('')
   })
 })

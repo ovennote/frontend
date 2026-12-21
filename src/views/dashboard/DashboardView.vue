@@ -1,16 +1,19 @@
 <!-- 대시보드. Figma: v2 · dashboard / 꾸준히 구운 만큼, 쌓인 변화 (1440 · 390)
-     목표 달성도는 AI 점수가 아니라 버전마다 남긴 별점(docs AI 설계안·API 명세 v0.2). 페이지별 기록 줄을 누르면 그 페이지의 그래프·배합표로 바뀐다 -->
+     목표 달성도는 AI 점수가 아니라 버전마다 남긴 별점(docs AI 설계안·API 명세 v0.2). 페이지별 기록 줄을 누르면 그 페이지의 그래프·배합표로 바뀐다
+     OVENOTE-163: 몽실이와 나눈 대화 중 저장한 것의 AI 요약(최근 3개)을 '저장한 몽실이 대화'로 보여 준다 -->
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import cookieFirst from '@/assets/images/characters/cookie/first-record.png'
+import mongsilTalking from '@/assets/images/characters/mongsil/talking.png'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
+import { chatApi } from '@/api/chat'
 import { dashboardApi } from '@/api/dashboard'
 import { useAuthStore } from '@/stores/auth'
-import { ingredientTable, ratingBars, statCards } from '@/utils/dashboard'
+import { ingredientTable, ratingBars, savedChatItems, savedChatMore, statCards } from '@/utils/dashboard'
 
 const TITLE = '꾸준히 구운 만큼, 쌓인 변화'
 const crumbs = [{ label: '나의 연구실', to: { name: 'lab' } }, { label: TITLE }]
@@ -34,6 +37,28 @@ const pages = computed(() => data.value?.pages ?? [])
 const focus = computed(() => data.value?.focus ?? null)
 const bars = computed(() => ratingBars(focus.value?.ratings))
 const table = computed(() => ingredientTable(focus.value?.ingredientChanges))
+const savedChats = computed(() => savedChatItems(data.value?.savedChats))
+const savedMore = computed(() => savedChatMore(data.value?.savedChatCount, savedChats.value.length))
+
+const unsavingId = ref(null)
+const savedError = ref('')
+
+// 저장 취소 → 저장한 대화 목록만 다시 받는다 (그래프는 그대로)
+async function unsaveChat(chat) {
+  if (unsavingId.value) return
+  if (!window.confirm(`'${chat.title}' 대화를 저장 목록에서 뺄까요? 다시 볼 수 없어요.`)) return
+  unsavingId.value = chat.sessionId
+  savedError.value = ''
+  try {
+    await chatApi.unsaveSession(chat.sessionId)
+    const next = await dashboardApi.get({ pageId: focus.value?.pageId })
+    data.value = { ...data.value, savedChats: next.savedChats, savedChatCount: next.savedChatCount }
+  } catch {
+    savedError.value = '저장 목록에서 빼지 못했어요. 잠시 후 다시 시도해 주세요.'
+  } finally {
+    unsavingId.value = null
+  }
+}
 
 function queryPageId() {
   const id = Number(route.query.pageId)
@@ -217,6 +242,46 @@ onMounted(() => load(queryPageId(), { initial: true }))
             >
           </p>
         </template>
+      </section>
+
+      <!-- 저장한 몽실이 대화 (OVENOTE-163): 챗봇 화면에서 [대화 저장]을 누른 대화의 AI 요약 -->
+      <section class="panel chats" aria-labelledby="chats-title">
+        <div class="panel__head">
+          <h2 id="chats-title" class="panel__title">저장한 몽실이 대화</h2>
+          <RouterLink class="panel__link" :to="{ name: 'ai-baking' }">몽실이와 이야기하기</RouterLink>
+        </div>
+        <div v-if="!savedChats.length" class="chats__empty">
+          <img class="chats__character" :src="mongsilTalking" alt="" />
+          <p class="panel__caption">
+            몽실이와 나눈 대화는 화면을 나가면 사라져요. 남기고 싶은 대화는 [대화 저장]을 누르면 요약해서 여기에 모아 둘게요.
+          </p>
+        </div>
+        <ul v-else class="chats__list">
+          <li v-for="chat in savedChats" :key="chat.sessionId" class="chat-card">
+            <h3 class="chat-card__title">{{ chat.title }}</h3>
+            <p v-if="chat.summary" class="chat-card__summary">{{ chat.summary }}</p>
+            <p class="chat-card__meta">{{ chat.meta }}</p>
+            <div class="chat-card__actions">
+              <RouterLink
+                v-if="chat.versionId"
+                class="chat-card__link"
+                :to="{ name: 'version-detail', params: { versionId: chat.versionId } }"
+              >
+                함께 본 기록
+              </RouterLink>
+              <button
+                type="button"
+                class="chat-card__remove"
+                :disabled="unsavingId === chat.sessionId"
+                @click="unsaveChat(chat)"
+              >
+                {{ unsavingId === chat.sessionId ? '빼는 중…' : '저장 취소' }}
+              </button>
+            </div>
+          </li>
+        </ul>
+        <p v-if="savedMore" class="panel__caption">{{ savedMore }}</p>
+        <p v-if="savedError" class="error" role="alert">{{ savedError }}</p>
       </section>
 
       <!-- Figma 기록이 쌓일수록 선명해져요 -->
@@ -553,6 +618,98 @@ onMounted(() => load(queryPageId(), { initial: true }))
   word-break: keep-all;
 }
 
+/* ---- 저장한 몽실이 대화 (OVENOTE-163): 카드 3열, 좁으면 한 줄씩 */
+.chats__empty {
+  display: flex;
+  gap: var(--space-16);
+  align-items: center;
+}
+
+.chats__character {
+  flex: none;
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+}
+
+.chats__list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 18px;
+  border-radius: var(--radius-12);
+  background: var(--color-cream);
+}
+
+.chat-card__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.chat-card__summary {
+  flex: 1;
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+
+.chat-card__meta {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+}
+
+.chat-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  align-items: center;
+}
+
+.chat-card__link {
+  color: var(--color-primary);
+  font-size: var(--text-label);
+  font-weight: 700;
+}
+
+.chat-card__remove {
+  min-height: var(--touch-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: var(--text-label);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.chat-card__remove:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.chat-card__link:focus-visible,
+.chat-card__remove:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 /* ---- 하단 메시지 (안쪽 20) */
 .message {
   display: flex;
@@ -597,7 +754,8 @@ onMounted(() => load(queryPageId(), { initial: true }))
 }
 
 @media (max-width: 1199px) {
-  .columns {
+  .columns,
+  .chats__list {
     grid-template-columns: minmax(0, 1fr);
   }
 }
