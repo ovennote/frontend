@@ -1,6 +1,8 @@
 <!-- 기본 레시피 검색 (OVENOTE-144). API 명세 4-1 GET /recipes/?menuId&q
      Figma에 이 화면이 없어 레시피 탐색(v2 · explore)의 검색창·메뉴 칩·카드 형식을 따랐다.
-     검색 상태는 주소(?menuId&q)에 남겨 뒤로 가기·새로고침에도 유지한다. -->
+     검색 상태는 주소(?menuId&q)에 남겨 뒤로 가기·새로고침에도 유지한다.
+     메뉴 칩은 분류표(OVENOTE-173) 대분류 → 중분류 → 메뉴 순으로 좁힌다. 대분류·중분류는 화면에서만 고르고
+     (레시피 API는 메뉴로만 거름) 메뉴가 골라져 있으면 그 메뉴의 자리에서 시작한다. -->
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -12,6 +14,7 @@ import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
 import { pagesApi } from '@/api/pages'
 import { recipesApi } from '@/api/recipes'
+import { MENU_CATEGORIES, UNGROUPED, groupsIn, menusIn } from '@/utils/menuTaxonomy'
 import {
   RECIPE_PAGE_SIZE,
   RECIPE_QUERY_MAX,
@@ -29,7 +32,33 @@ const router = useRouter()
 const menus = ref([])
 const state = computed(() => parseRecipeQuery(route.query))
 const searchText = ref(state.value.q)
-const menuName = computed(() => menus.value.find((m) => String(m.menuId) === state.value.menuId)?.name ?? '')
+const selectedMenu = computed(() => menus.value.find((m) => String(m.menuId) === state.value.menuId))
+const menuName = computed(() => selectedMenu.value?.name ?? '')
+
+// 분류표 칩 (OVENOTE-173)
+const pick = ref({ category: '', group: '' })
+const categories = computed(() => MENU_CATEGORIES.filter((c) => menus.value.some((m) => m.category === c)))
+const category = computed(() => selectedMenu.value?.category ?? pick.value.category)
+const group = computed(() => (selectedMenu.value ? selectedMenu.value.group || UNGROUPED : pick.value.group))
+const groupChoices = computed(() => groupsIn(menus.value, category.value))
+const menuChoices = computed(() => (group.value ? menusIn(menus.value, category.value, group.value) : []))
+
+function selectCategory(value) {
+  if (value === category.value) return
+  pick.value = { category: value, group: '' }
+  if (state.value.menuId) update({ menuId: '' })
+}
+
+function selectGroup(value) {
+  if (value === group.value) return
+  pick.value = { category: category.value, group: value }
+  if (state.value.menuId) update({ menuId: '' })
+}
+
+function selectMenu(menuId) {
+  pick.value = { category: category.value, group: group.value }
+  update({ menuId })
+}
 
 const items = ref([])
 const total = ref(0)
@@ -126,17 +155,52 @@ onMounted(async () => {
       </button>
     </form>
 
-    <div v-if="menus.length" class="menus" role="group" aria-label="메뉴">
-      <TagPill as="button" :pressed="!state.menuId" @click="update({ menuId: '' })">전체 메뉴</TagPill>
-      <TagPill
-        v-for="menu in menus"
-        :key="menu.menuId"
-        as="button"
-        :pressed="state.menuId === String(menu.menuId)"
-        @click="update({ menuId: menu.menuId })"
-      >
-        {{ menu.name }}
-      </TagPill>
+    <div v-if="menus.length" class="tiers">
+      <div class="tier" role="group" aria-labelledby="recipe-tier-category">
+        <p id="recipe-tier-category" class="tier__label">분류</p>
+        <div class="menus">
+          <TagPill as="button" :pressed="!category" @click="selectCategory('')">전체</TagPill>
+          <TagPill
+            v-for="c in categories"
+            :key="c"
+            as="button"
+            :pressed="category === c"
+            @click="selectCategory(c)"
+          >
+            {{ c }}
+          </TagPill>
+        </div>
+      </div>
+      <div v-if="category" class="tier" role="group" aria-labelledby="recipe-tier-group">
+        <p id="recipe-tier-group" class="tier__label">중분류</p>
+        <div class="menus">
+          <TagPill as="button" :pressed="!group" @click="selectGroup('')">{{ category }} 전체</TagPill>
+          <TagPill
+            v-for="name in groupChoices"
+            :key="name"
+            as="button"
+            :pressed="group === name"
+            @click="selectGroup(name)"
+          >
+            {{ name }}
+          </TagPill>
+        </div>
+      </div>
+      <div v-if="group" class="tier" role="group" aria-labelledby="recipe-tier-menu">
+        <p id="recipe-tier-menu" class="tier__label">메뉴</p>
+        <div class="menus">
+          <TagPill as="button" :pressed="!state.menuId" @click="selectMenu('')">{{ group }} 전체</TagPill>
+          <TagPill
+            v-for="menu in menuChoices"
+            :key="menu.menuId"
+            as="button"
+            :pressed="state.menuId === String(menu.menuId)"
+            @click="selectMenu(menu.menuId)"
+          >
+            {{ menu.name }}
+          </TagPill>
+        </div>
+      </div>
     </div>
 
     <section class="results" aria-labelledby="recipe-results-title">
@@ -255,6 +319,27 @@ onMounted(async () => {
 .search__clear:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
+}
+
+.tiers {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tier {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.tier__label {
+  margin: 0;
+  padding-top: 8px;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+  font-weight: 700;
 }
 
 .menus {
@@ -429,7 +514,16 @@ onMounted(async () => {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* 모바일: 메뉴 칩은 한 줄 가로 스크롤 (레시피 탐색과 같음) */
+  /* 모바일: 단계 이름은 위로, 칩은 한 줄 가로 스크롤 (레시피 탐색과 같음) */
+  .tier {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .tier__label {
+    padding-top: 0;
+  }
+
   .menus {
     flex-wrap: nowrap;
     overflow-x: auto;

@@ -1,5 +1,5 @@
 <!-- 레시피 탐색(공개 피드). Figma: v2 · explore / all · following · filtered · filters open (1440 · 768 · 390)
-     로그인 없이도 열린다. 필터·정렬·검색어는 주소(?type&sort&category&menu&symptom&q)에 남겨 새로고침·뒤로 가기에도 유지
+     로그인 없이도 열린다. 필터·정렬·검색어는 주소(?type&sort&category&group&menu&symptom&q)에 남겨 새로고침·뒤로 가기에도 유지
      OVENOTE-167: 필터를 분류(제과·제빵) → 메뉴 → 증상 순서로 한 단계씩 보여 준다.
      전체 사용자·팔로잉은 상단 메뉴 '레시피 탐색'의 서브 메뉴에서 고른다(마우스를 올릴 수 없는 태블릿·모바일은 화면 안에서도). -->
 <script setup>
@@ -23,12 +23,16 @@ import {
   FEED_SORTS,
   MAX_QUERY_LENGTH,
   activeCategory,
+  activeGroup,
   applyBookmark,
   changeCategory,
+  changeGroup,
   feedCard,
   feedEmptyState,
   filterHint,
   filterPath,
+  groupParam,
+  groupsIn,
   menusIn,
   parseFeedQuery,
   resultsTitle,
@@ -48,17 +52,26 @@ const state = computed(() => parseFeedQuery(route.query))
 const menus = ref([])
 const allSymptoms = ref([])
 const menuName = computed(() => menus.value.find((m) => m.menuId === state.value.menuId)?.name ?? '')
-// 분류 → 메뉴 → 증상 (OVENOTE-167)
+// 분류표 (OVENOTE-173): 대분류 → 중분류 → 메뉴 → 증상
 const category = computed(() => activeCategory(state.value, menus.value))
-const menuChoices = computed(() => menusIn(menus.value, category.value))
+const group = computed(() => activeGroup(state.value, menus.value))
+const groupChoices = computed(() => groupsIn(menus.value, category.value))
+const menuChoices = computed(() => (group.value ? menusIn(menus.value, category.value, group.value) : []))
 // 증상은 메뉴를 고른 뒤에만. 예전 주소처럼 메뉴 없이 증상만 있으면 그 증상만 보여 줘 뺄 수 있게
 const symptomNames = computed(() =>
   state.value.menuId ? symptomChoices(allSymptoms.value, state.value.menuId) : state.value.symptoms,
 )
 const path = computed(() =>
-  filterPath({ category: category.value, menuName: menuName.value, symptoms: state.value.symptoms }),
+  filterPath({ category: category.value, group: group.value, menuName: menuName.value, symptoms: state.value.symptoms }),
 )
-const hint = computed(() => filterHint({ category: category.value, menuId: state.value.menuId }))
+const hint = computed(() =>
+  filterHint({
+    category: category.value,
+    group: group.value,
+    menuId: state.value.menuId,
+    hasSymptoms: symptomNames.value.length > 0,
+  }),
+)
 const scopeLabel = computed(() => FEED_SCOPES.find((s) => s.value === state.value.type)?.label ?? '')
 const filtered = computed(() =>
   Boolean(category.value || state.value.menuId || state.value.symptoms.length || state.value.q),
@@ -84,6 +97,7 @@ const title = computed(() =>
   resultsTitle({
     type: state.value.type,
     category: category.value,
+    group: group.value,
     menuName: menuName.value,
     symptoms: state.value.symptoms,
     q: state.value.q,
@@ -113,6 +127,7 @@ async function load({ more = false } = {}) {
       type: current.type,
       sort: current.sort,
       category: category.value,
+      group: groupParam(group.value),
       menuId: current.menuId,
       symptomIds: symptomIdsFor(allSymptoms.value, current.symptoms, current.menuId),
       q: current.q,
@@ -143,12 +158,18 @@ function selectCategory(value) {
   update(changeCategory(state.value, value, menus.value))
 }
 
+function selectGroup(value) {
+  if (value === group.value) return
+  update({ category: category.value, ...changeGroup(state.value, value, menus.value) })
+}
+
 function selectMenu(menuId) {
   if (menuId === state.value.menuId) return
   // 메뉴가 바뀌면 그 메뉴에 없는 증상은 뺀다
   const names = menuId ? symptomChoices(allSymptoms.value, menuId) : []
   update({
     category: category.value,
+    group: group.value,
     menuId,
     symptoms: state.value.symptoms.filter((s) => names.includes(s)),
   })
@@ -172,7 +193,7 @@ function clearSearch() {
 
 function resetFilters() {
   searchText.value = ''
-  update({ category: '', menuId: null, symptoms: [], q: '' })
+  update({ category: '', group: '', menuId: null, symptoms: [], q: '' })
 }
 
 function goLogin() {
@@ -315,10 +336,26 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div v-if="category" class="tier" role="group" aria-labelledby="tier-menu">
-        <p id="tier-menu" class="tier__label"><span class="tier__no" aria-hidden="true">2</span>메뉴</p>
+      <div v-if="category" class="tier" role="group" aria-labelledby="tier-group">
+        <p id="tier-group" class="tier__label"><span class="tier__no" aria-hidden="true">2</span>중분류</p>
         <div class="tier__chips tier__chips--scroll">
-          <TagPill as="button" :pressed="!state.menuId" @click="selectMenu(null)">{{ category }} 전체</TagPill>
+          <TagPill as="button" :pressed="!group" @click="selectGroup('')">{{ category }} 전체</TagPill>
+          <TagPill
+            v-for="name in groupChoices"
+            :key="name"
+            as="button"
+            :pressed="group === name"
+            @click="selectGroup(name)"
+          >
+            {{ name }}
+          </TagPill>
+        </div>
+      </div>
+
+      <div v-if="group" class="tier" role="group" aria-labelledby="tier-menu">
+        <p id="tier-menu" class="tier__label"><span class="tier__no" aria-hidden="true">3</span>메뉴</p>
+        <div class="tier__chips tier__chips--scroll">
+          <TagPill as="button" :pressed="!state.menuId" @click="selectMenu(null)">{{ group }} 전체</TagPill>
           <TagPill
             v-for="menu in menuChoices"
             :key="menu.menuId"
@@ -332,7 +369,7 @@ onMounted(async () => {
       </div>
 
       <div v-if="symptomNames.length" class="tier" role="group" aria-labelledby="tier-symptom">
-        <p id="tier-symptom" class="tier__label"><span class="tier__no" aria-hidden="true">3</span>증상</p>
+        <p id="tier-symptom" class="tier__label"><span class="tier__no" aria-hidden="true">4</span>증상</p>
         <div class="tier__chips">
           <TagPill
             v-for="name in symptomNames"

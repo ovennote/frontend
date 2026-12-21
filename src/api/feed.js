@@ -3,14 +3,15 @@ import client from './client'
 // API 명세서 10. 피드 · 하트 · 댓글 (+ 4. 증상 태그 전체 목록)
 export const feedApi = {
   // { items: [FeedItem], page, size, total }
-  // category: 제과·제빵 대분류 (OVENOTE-166)
-  list: ({ type = 'all', sort = 'latest', category = '', menuId, symptomIds = [], q = '', page = 1, size = 12 } = {}) =>
+  // category: 제과·제빵·기타 대분류 (OVENOTE-166), group: 중분류 (OVENOTE-172)
+  list: ({ type = 'all', sort = 'latest', category = '', group = '', menuId, symptomIds = [], q = '', page = 1, size = 12 } = {}) =>
     client
       .get('/feed/', {
         params: {
           type,
           sort,
           category: category || undefined,
+          group: group || undefined,
           menuId: menuId || undefined,
           symptomIds: symptomIds.length ? symptomIds.join(',') : undefined,
           q: q || undefined,
