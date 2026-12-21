@@ -8,6 +8,7 @@ import {
   parseSse,
   referenceLines,
   validateQuestion,
+  isNearBottom,
 } from '../chat'
 
 describe('parseSse', () => {
@@ -104,5 +105,17 @@ describe('validateQuestion', () => {
     expect(validateQuestion('  ')).toBe('질문을 적어 주세요.')
     expect(validateQuestion('a'.repeat(CHAT_CONTENT_MAX))).toBe('')
     expect(validateQuestion('a'.repeat(CHAT_CONTENT_MAX + 1))).toBe('질문은 1000자까지 보낼 수 있어요.')
+  })
+})
+
+describe('isNearBottom', () => {
+  it('맨 아래에서 48px 안이면 true', () => {
+    expect(isNearBottom({ scrollTop: 500, scrollHeight: 1000, clientHeight: 500 })).toBe(true)
+    expect(isNearBottom({ scrollTop: 452, scrollHeight: 1000, clientHeight: 500 })).toBe(true)
+    expect(isNearBottom({ scrollTop: 400, scrollHeight: 1000, clientHeight: 500 })).toBe(false)
+  })
+
+  it('내용이 창보다 짧으면 늘 맨 아래', () => {
+    expect(isNearBottom({ scrollTop: 0, scrollHeight: 300, clientHeight: 500 })).toBe(true)
   })
 })

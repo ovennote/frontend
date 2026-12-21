@@ -81,3 +81,11 @@ export function validateQuestion(text) {
   if (trimmed.length > CHAT_CONTENT_MAX) return `질문은 ${CHAT_CONTENT_MAX}자까지 보낼 수 있어요.`
   return ''
 }
+
+// 대화창이 맨 아래 근처인지 (OVENOTE-160). 맨 아래를 보고 있을 때만 새 글이 오면 따라 내려가고,
+// 위로 올려 지난 대화를 읽는 중이면 그 자리에 둔다
+export const SCROLL_STICK_GAP = 48 // px
+
+export function isNearBottom({ scrollTop, scrollHeight, clientHeight }, gap = SCROLL_STICK_GAP) {
+  return scrollHeight - scrollTop - clientHeight <= gap
+}
