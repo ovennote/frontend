@@ -13,6 +13,7 @@ import BaseField from '@/components/common/BaseField.vue'
 import NoteCard from '@/components/common/NoteCard.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
+import MenuTogglePicker from '@/components/page/MenuTogglePicker.vue'
 import { pagesApi } from '@/api/pages'
 import { recipesApi } from '@/api/recipes'
 import { parseApiError } from '@/utils/apiErrors'
@@ -21,7 +22,6 @@ import {
   PAGE_GOAL_MAX,
   PAGE_TITLE_MAX,
   defaultPageTitle,
-  menuOptions,
   toCreatePayload,
   validatePageForm,
 } from '@/utils/bakingPage'
@@ -40,7 +40,6 @@ const errors = reactive({ menuId: '', title: '', goal: '' })
 const formMessage = ref('')
 const saving = ref(false)
 
-const options = computed(() => menuOptions(menus.value))
 const selectedMenu = computed(() => menus.value.find((m) => String(m.menuId) === form.menuId))
 
 // 시작할 레시피: 고른 메뉴의 기본 레시피
@@ -182,14 +181,13 @@ function onCancel() {
 
     <div v-else class="columns">
       <NoteCard class="columns__main" tag="form" title="무엇을 구워볼까요?" novalidate @submit.prevent="onSubmit">
-        <BaseField
+        <!-- 분류표 토글 목록 (OVENOTE-173): 대분류 › 중분류 › 메뉴 -->
+        <MenuTogglePicker
           v-model="form.menuId"
-          as="select"
-          label="메뉴"
+          :menus="menus"
           required
-          :options="options"
           :error="errors.menuId"
-          :hint="selectedMenu ? `${selectedMenu.category} 메뉴예요. 만든 뒤에는 메뉴를 바꿀 수 없어요.` : ''"
+          :hint="selectedMenu ? '만든 뒤에는 메뉴를 바꿀 수 없어요.' : ''"
           @change="errors.menuId = ''"
         />
         <BaseField

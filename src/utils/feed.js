@@ -1,17 +1,22 @@
 // 레시피 탐색(피드) 화면 계산. Figma: v2 · explore / all · following · filtered · filters open
+import { UNGROUPED, groupsIn, menusIn } from './menuTaxonomy'
 import { formatChange } from './recipeBook'
+
+export { groupsIn, menusIn }
 
 export const FEED_SCOPES = [
   { value: 'all', label: '전체 사용자' },
   { value: 'following', label: '팔로잉' },
 ]
 
-// 대분류 (OVENOTE-167): 제과·제빵 → 중분류(메뉴) → 소분류(그 메뉴의 증상)
+// 분류표 (OVENOTE-173): 대분류(제과·제빵·기타) → 중분류 → 메뉴 → 그 메뉴의 증상
 export const FEED_CATEGORIES = [
   { value: '', label: '전체' },
   { value: '제과', label: '제과' },
   { value: '제빵', label: '제빵' },
+  { value: '기타', label: '기타' },
 ]
+export const MAX_GROUP_LENGTH = 30
 
 export const FEED_SORTS = [
   { value: 'latest', label: '최신순' },
@@ -24,7 +29,7 @@ export const MAX_COMMENT_LENGTH = 500
 const first = (value) => (Array.isArray(value) ? value[0] : value)
 const pick = (value, options) => (options.some((o) => o.value === value) ? value : options[0].value)
 
-// 주소(?type&sort&category&menu&symptom&q)를 화면 상태로. 잘못된 값은 기본값으로 돌린다
+// 주소(?type&sort&category&group&menu&symptom&q)를 화면 상태로. 잘못된 값은 기본값으로 돌린다
 export function parseFeedQuery(query = {}) {
   const menuId = Number.parseInt(first(query.menu), 10)
   const category = first(query.category)
@@ -34,6 +39,7 @@ export function parseFeedQuery(query = {}) {
     type: pick(first(query.type), FEED_SCOPES),
     sort: pick(first(query.sort), FEED_SORTS),
     category: FEED_CATEGORIES.some((c) => c.value && c.value === category) ? category : '',
+    group: String(first(query.group) ?? '').trim().slice(0, MAX_GROUP_LENGTH),
     menuId: Number.isInteger(menuId) && menuId > 0 ? menuId : null,
     symptoms,
     q: String(first(query.q) ?? '').trim().slice(0, MAX_QUERY_LENGTH),
@@ -46,6 +52,7 @@ export function toFeedQuery(state) {
     type: state.type !== 'all' ? state.type : undefined,
     sort: state.sort !== 'latest' ? state.sort : undefined,
     category: state.category || undefined,
+    group: state.group || undefined,
     menu: state.menuId ? String(state.menuId) : undefined,
     symptom: state.symptoms?.length ? [...state.symptoms] : undefined,
     q: state.q || undefined,
@@ -76,35 +83,54 @@ export function activeCategory(state, menus) {
   return menu?.category ?? state.category ?? ''
 }
 
-// 중분류: 고른 대분류의 메뉴만. 대분류를 고르지 않았으면 보여 주지 않는다(메뉴가 22개라 한 번에 늘어놓지 않음)
-export function menusIn(menus, category) {
-  if (!category) return []
-  return (menus ?? []).filter((m) => m.category === category)
+// 지금 보고 있는 중분류. 메뉴가 골라져 있으면 그 메뉴의 중분류, 아니면 주소의 값(그 대분류에 있을 때만)
+export function activeGroup(state, menus) {
+  const menu = (menus ?? []).find((m) => m.menuId === state.menuId)
+  if (menu) return menu.group || UNGROUPED
+  const category = activeCategory(state, menus)
+  return state.group && groupsIn(menus, category).includes(state.group) ? state.group : ''
 }
 
-// 대분류를 바꾸면: 다른 분류의 메뉴·증상은 뺀다
+// 대분류를 바꾸면: 다른 분류의 중분류·메뉴·증상은 뺀다
 export function changeCategory(state, category, menus) {
   const menu = (menus ?? []).find((m) => m.menuId === state.menuId)
   const keepMenu = menu && menu.category === category
-  return { category, menuId: keepMenu ? state.menuId : null, symptoms: keepMenu ? state.symptoms : [] }
+  return {
+    category,
+    group: keepMenu ? state.group : '',
+    menuId: keepMenu ? state.menuId : null,
+    symptoms: keepMenu ? state.symptoms : [],
+  }
 }
 
-// 고른 필터 경로: ['제과', '마카롱', '피에 없음 · 속 빔']
-export function filterPath({ category, menuName, symptoms = [] }) {
-  return [category, menuName, symptoms.join(' · ')].filter(Boolean)
+// 중분류를 바꾸면: 다른 중분류의 메뉴·증상은 뺀다
+export function changeGroup(state, group, menus) {
+  const menu = (menus ?? []).find((m) => m.menuId === state.menuId)
+  const keepMenu = menu && (menu.group || UNGROUPED) === group
+  return { group, menuId: keepMenu ? state.menuId : null, symptoms: keepMenu ? state.symptoms : [] }
 }
 
-// 단계 안내 한 줄
-export function filterHint({ category, menuId }) {
-  if (!category) return '분류를 고르면 메뉴가 나와요.'
+// 서버에 보낼 중분류. '그 밖의 메뉴'는 서버의 빈 값이라 보내지 않는다(대분류로만 거름)
+export const groupParam = (group) => (group && group !== UNGROUPED ? group : '')
+
+// 고른 필터 경로: ['제과', '쿠키·구움과자', '마카롱', '피에 없음 · 속 빔']
+export function filterPath({ category, group, menuName, symptoms = [] }) {
+  return [category, group, menuName, symptoms.join(' · ')].filter(Boolean)
+}
+
+// 단계 안내 한 줄. hasSymptoms: 고른 메뉴에 증상 태그가 있는지 (분류표의 새 메뉴는 아직 없음)
+export function filterHint({ category, group, menuId, hasSymptoms = true }) {
+  if (!category) return '분류를 고르면 중분류가 나와요.'
+  if (!group && !menuId) return '중분류를 고르면 메뉴가 나와요.'
   if (!menuId) return '메뉴를 고르면 그 메뉴의 증상으로 좁힐 수 있어요.'
+  if (!hasSymptoms) return '이 메뉴는 아직 증상 태그가 없어요. 검색어로 찾아보세요.'
   return ''
 }
 
-// 결과 제목: '최근 공개된 기록' / '팔로우한 오븐의 기록' / '제과 기록' / '쿠키 · 너무 퍼짐 기록' / '"퍼짐" 검색 결과'
-export function resultsTitle({ type, category, menuName, symptoms = [], q }) {
+// 결과 제목: '최근 공개된 기록' / '팔로우한 오븐의 기록' / '제과 기록' / '식사빵 기록' / '쿠키 · 너무 퍼짐 기록' / '"퍼짐" 검색 결과'
+export function resultsTitle({ type, category, group, menuName, symptoms = [], q }) {
   if (q) return `‘${q}’ 검색 결과`
-  const filters = [menuName || category, ...symptoms].filter(Boolean)
+  const filters = [menuName || group || category, ...symptoms].filter(Boolean)
   if (filters.length) return `${filters.join(' · ')} 기록`
   return type === 'following' ? '팔로우한 오븐의 기록' : '최근 공개된 기록'
 }
