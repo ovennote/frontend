@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  bakeFacts,
   carryOverFrom,
   emptyVersionForm,
   filledIngredients,
@@ -201,5 +202,36 @@ describe('version utils', () => {
     expect(formatEnvironment(null)).toBe('')
     expect(formatAmount({ amount: 160, unit: 'g' })).toBe('160g')
     expect(formatAmount({ amount: null, unit: '' })).toBe('적당량')
+  })
+})
+
+describe('bakeFacts (OVENOTE-171)', () => {
+  it('굽기·휴지·환경을 항목별로 펼친다', () => {
+    const facts = bakeFacts({
+      bake: { ovenTemp: 150, bakeMinutes: 14, restType: '건조', restMinutes: 40 },
+      environment: { temperature: 21.5, humidity: 65, source: 'KMA' },
+    })
+    expect(facts.map((f) => [f.label, f.value])).toEqual([
+      ['굽기 온도', '150°C'],
+      ['굽기 시간', '14분'],
+      ['건조 시간', '40분'],
+      ['기온 (기상청 · 실외)', '21.5°C'],
+      ['습도 (기상청 · 실외)', '65%'],
+    ])
+  })
+
+  it('빈 값은 빼고, 직접 입력한 환경은 그렇게 표시한다', () => {
+    const facts = bakeFacts({
+      bake: { ovenTemp: 0, bakeMinutes: null, restMinutes: '' },
+      environment: { temperature: null, humidity: 50, source: 'MANUAL' },
+    })
+    expect(facts).toEqual([
+      { key: 'ovenTemp', label: '굽기 온도', value: '0°C' },
+      { key: 'humidity', label: '습도 (직접 입력)', value: '50%' },
+    ])
+  })
+
+  it('기록이 없으면 빈 목록', () => {
+    expect(bakeFacts(null)).toEqual([])
   })
 })

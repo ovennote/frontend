@@ -299,6 +299,23 @@ export function formatEnvironment(env) {
   return parts.join(' · ')
 }
 
+// 기록 상세 '굽기와 환경' 칸 (OVENOTE-171): 접지 않고 항목별로 펼쳐 보여 준다
+export function bakeFacts(version) {
+  const bake = version?.bake
+  const env = version?.environment
+  const has = (v) => v !== null && v !== undefined && v !== ''
+  const facts = []
+  if (bake && has(bake.ovenTemp)) facts.push({ key: 'ovenTemp', label: '굽기 온도', value: `${bake.ovenTemp}°C` })
+  if (bake && has(bake.bakeMinutes)) facts.push({ key: 'bakeMinutes', label: '굽기 시간', value: `${bake.bakeMinutes}분` })
+  if (bake && has(bake.restMinutes)) {
+    facts.push({ key: 'restMinutes', label: `${bake.restType || '휴지'} 시간`, value: `${bake.restMinutes}분` })
+  }
+  const source = env?.source === 'KMA' ? '기상청 · 실외' : '직접 입력'
+  if (env && has(env.temperature)) facts.push({ key: 'temperature', label: `기온 (${source})`, value: `${env.temperature}°C` })
+  if (env && has(env.humidity)) facts.push({ key: 'humidity', label: `습도 (${source})`, value: `${env.humidity}%` })
+  return facts
+}
+
 export function formatAmount(ingredient) {
   const amount = ingredient.amount === null || ingredient.amount === undefined ? '' : String(ingredient.amount)
   return `${amount}${ingredient.unit ?? ''}`.trim() || '적당량'

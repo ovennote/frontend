@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  analysisParagraph,
   analysisErrorMessage,
   cleanAnswers,
   AI_PHOTO_COUNT,
@@ -159,5 +160,24 @@ describe('AI가 함께 본 사진 (OVENOTE-93)', () => {
     expect(requestPhotoHint({ images: [photo(1), photo(2), photo(3)] })).toBe('완성 사진 2장도 함께 살펴봐요.')
     expect(requestPhotoHint({ images: [] })).toContain('올려 두면')
     expect(requestPhotoHint({})).toContain('올려 두면')
+  })
+})
+
+describe('analysisParagraph (OVENOTE-171)', () => {
+  it('서버 summary가 있으면 그대로', () => {
+    expect(analysisParagraph({ summary: '  한 문단이에요.  ', cause: 'x' })).toBe('한 문단이에요.')
+    expect(analysisParagraph(null)).toBe('')
+  })
+
+  it('summary가 없으면 서버와 같은 틀로 만든다', () => {
+    expect(analysisParagraph({ cause: '건조가 짧았어요', improvements: ['건조 30분 → 50분.'] })).toBe(
+      '건조가 짧았어요. 다음번에는 ‘건조 30분 → 50분’, 이렇게 바꿔서 해 보는 걸 추천드려요!',
+    )
+    expect(analysisParagraph({ cause: '온도가 높았어요.', improvements: ['A', 'B'] })).toBe(
+      '온도가 높았어요. 다음번에는 ‘A’부터 바꿔서 해 보고, 그래도 아쉬우면 ‘B’도 해 보는 걸 추천드려요!',
+    )
+    const guess = analysisParagraph({ cause: '반죽이 질었던 것 같아요', improvements: [], isGuess: true })
+    expect(guess.startsWith('기록만으로는 확실하지 않지만, 반죽이 질었던 것 같아요. 다음번에는')).toBe(true)
+    expect(analysisParagraph({ cause: ' ', improvements: ['A'] })).toBe('')
   })
 })

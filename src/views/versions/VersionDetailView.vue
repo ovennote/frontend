@@ -2,7 +2,7 @@
      (1440 · 768 · 390). 로그인 없이도 열린다(비공개는 본인만, 서버가 404).
      AI 분석 요청·결과는 AnalysisPanel(OVENOTE-91), 하트·댓글은 VersionConversation(OVENOTE-124). -->
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import cookieNoResults from '@/assets/images/characters/cookie/no-results.png'
@@ -17,7 +17,7 @@ import VersionConversation from '@/components/version/VersionConversation.vue'
 import { versionsApi } from '@/api/versions'
 import { parseApiError } from '@/utils/apiErrors'
 import { formatDate } from '@/utils/bakingPage'
-import { formatAmount, formatBake, formatEnvironment, formatRest } from '@/utils/version'
+import { bakeFacts, formatAmount } from '@/utils/version'
 
 const route = useRoute()
 const router = useRouter()
@@ -37,6 +37,7 @@ async function load(versionId) {
   loadError.value = ''
   mainIndex.value = 0
   actionError.value = ''
+  similarOpen.value = false
   try {
     version.value = await versionsApi.getVersion(versionId)
   } catch (error) {
@@ -59,11 +60,18 @@ const crumbs = computed(() => {
   return [parent, pageCrumb, { label: `ver.${v.versionNo}` }]
 })
 const mainImage = computed(() => version.value?.images[mainIndex.value] ?? null)
-const bakeText = computed(() => {
-  const v = version.value
-  return [formatBake(v.bake), formatRest(v.bake)].filter(Boolean).join(' · ')
-})
-const envText = computed(() => formatEnvironment(version.value?.environment))
+const facts = computed(() => bakeFacts(version.value))
+
+// ---- 나와 비슷한 실패 (OVENOTE-171): 카드 대신 위쪽 버튼으로 열고, 열면 바로 찾는다
+const similarOpen = ref(false)
+const similarSection = ref(null)
+
+async function toggleSimilar() {
+  similarOpen.value = !similarOpen.value
+  if (!similarOpen.value) return
+  await nextTick()
+  similarSection.value?.$el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 
 // ---- 공개 범위 전환
 const toggling = ref(false)
@@ -223,39 +231,24 @@ watch(
             <strong>추가 정보</strong> {{ version.additionalInfo }}
           </p>
 
-          <!-- Figma: Accordion / 재료와 과정 (closed) · 굽기와 환경 (open) -->
-          <details class="accordion">
-            <summary>
-              <LineIcon name="package" :size="22" /> 재료와 과정
-              <LineIcon class="accordion__chevron" name="chevron-down" :size="20" />
-            </summary>
-            <div class="accordion__body">
-              <p v-if="!version.ingredients.length && !version.steps.length" class="muted">적은 재료와 과정이 없어요.</p>
-              <ul v-if="version.ingredients.length" class="ingredients">
-                <li v-for="(item, i) in version.ingredients" :key="i">
-                  <span>{{ item.name }}</span><span>{{ formatAmount(item) }}</span>
-                </li>
-              </ul>
-              <ol v-if="version.steps.length" class="steps">
-                <li v-for="(s, i) in version.steps" :key="i">{{ s }}</li>
-              </ol>
-            </div>
-          </details>
-          <details class="accordion" open>
-            <summary>
-              <LineIcon name="oven" :size="22" /> 굽기와 환경
-              <LineIcon class="accordion__chevron" name="chevron-down" :size="20" />
-            </summary>
-            <div class="accordion__body accordion__body--row">
-              <span class="env"><LineIcon name="thermometer" :size="22" /> {{ bakeText }}</span>
-              <span v-if="envText" class="env">
-                <LineIcon name="droplet" :size="22" /> {{ envText }}
-                <template v-if="version.environment.source === 'KMA'"> (기상청)</template>
-              </span>
-            </div>
-          </details>
-
-          <div v-if="isMine" class="owner-actions">
+          <!-- 내 기록으로 할 수 있는 일 (OVENOTE-171): '비슷한 실패'·'몽실이에게 묻기' 카드를 버튼으로 모음 -->
+          <div v-if="isMine" class="owner-actions" role="group" aria-label="이 기록으로 할 수 있는 일">
+            <button
+              type="button"
+              class="text-button text-button--accent"
+              :aria-expanded="similarOpen"
+              aria-controls="similar-section"
+              @click="toggleSimilar"
+            >
+              <LineIcon name="search" :size="18" />
+              {{ similarOpen ? '비슷한 실패 닫기' : '나와 비슷한 실패 찾기' }}
+            </button>
+            <RouterLink
+              class="text-button text-button--accent"
+              :to="{ name: 'ai-baking', query: { versionId: version.versionId } }"
+            >
+              <LineIcon name="sparkles" :size="18" /> 몽실이에게 묻기
+            </RouterLink>
             <button type="button" class="text-button" :disabled="toggling" @click="onToggleVisibility">
               <LineIcon :name="version.isPublic ? 'lock' : 'globe'" :size="18" />
               {{ version.isPublic ? '비공개로 바꾸기' : '공개하기' }}
@@ -268,6 +261,39 @@ watch(
         </section>
       </div>
 
+      <!-- 이번에 구운 방법 (OVENOTE-171): 재료·과정·굽기와 환경을 접지 않고 AI 돌아보기 위에 -->
+      <section class="recipe" aria-labelledby="recipe-title">
+        <h2 id="recipe-title" class="recipe__title">이번에 구운 방법</h2>
+        <div class="recipe__grid">
+          <article class="recipe__card" aria-labelledby="recipe-ingredients">
+            <h3 id="recipe-ingredients" class="recipe__label"><LineIcon name="package" :size="22" /> 재료</h3>
+            <ul v-if="version.ingredients.length" class="ingredients">
+              <li v-for="(item, i) in version.ingredients" :key="i">
+                <span>{{ item.name }}</span><span class="ingredients__amount">{{ formatAmount(item) }}</span>
+              </li>
+            </ul>
+            <p v-else class="muted">적은 재료가 없어요.</p>
+          </article>
+          <article class="recipe__card" aria-labelledby="recipe-steps">
+            <h3 id="recipe-steps" class="recipe__label"><LineIcon name="clipboard" :size="22" /> 과정</h3>
+            <ol v-if="version.steps.length" class="steps">
+              <li v-for="(step, i) in version.steps" :key="i">{{ step }}</li>
+            </ol>
+            <p v-else class="muted">적은 과정이 없어요.</p>
+          </article>
+          <article class="recipe__card" aria-labelledby="recipe-bake">
+            <h3 id="recipe-bake" class="recipe__label"><LineIcon name="oven" :size="22" /> 굽기와 환경</h3>
+            <dl v-if="facts.length" class="facts">
+              <div v-for="fact in facts" :key="fact.key" class="facts__row">
+                <dt>{{ fact.label }}</dt>
+                <dd>{{ fact.value }}</dd>
+              </div>
+            </dl>
+            <p v-else class="muted">적은 굽기 정보가 없어요.</p>
+          </article>
+        </div>
+      </section>
+
       <!-- Figma: v2 · publiccookie '이 작은 시도에서 시작해볼까요?' — 남의 공개 기록에서 내 레시피로 가져오기 -->
       <ForkAction
         v-if="!isMine && version.isPublic"
@@ -279,18 +305,15 @@ watch(
       <!-- Figma: AI와 함께 돌아보기 (분석 전 · 분석 중 · 분석 완료) -->
       <AnalysisPanel :version="version" @answered="onAnswered" @write-next="onWriteNext" />
 
-      <!-- 나와 비슷한 실패 (OVENOTE-157, API 명세 11장) — 내 기록에서만 -->
-      <SimilarFailures v-if="isMine" :version-id="version.versionId" />
-
-      <!-- Figma: v2 · record 'AI chat bar' — 내 기록을 보며 몽실이와 이야기 (OVENOTE-109) -->
-      <section v-if="isMine" class="chat-bar" aria-label="몽실이와 이야기하기">
-        <LineIcon class="chat-bar__icon" name="message" :size="22" />
-        <p class="chat-bar__text">현재 대화와 저장된 분석은 별도로 관리돼요.</p>
-        <RouterLink class="chat-bar__fab" :to="{ name: 'ai-baking', query: { versionId: version.versionId } }">
-          <LineIcon name="sparkles" :size="20" />
-          몽실이에게 묻기
-        </RouterLink>
-      </section>
+      <!-- 나와 비슷한 실패 (OVENOTE-157, API 명세 11장) — 내 기록에서, 위쪽 버튼을 눌렀을 때만 (OVENOTE-171) -->
+      <SimilarFailures
+        v-if="isMine && similarOpen"
+        id="similar-section"
+        ref="similarSection"
+        :version-id="version.versionId"
+        auto-start
+        @close="similarOpen = false"
+      />
 
       <!-- Figma: v2 · recipe 'Baking conversation' (이 레시피로 나눈 이야기) -->
       <VersionConversation :version="version" />
@@ -341,8 +364,7 @@ watch(
 
 .icon-link:focus-visible,
 .text-button:focus-visible,
-.gallery__thumb:focus-visible,
-.accordion summary:focus-visible {
+.gallery__thumb:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
@@ -526,54 +548,82 @@ watch(
   font-size: var(--text-body);
 }
 
-.accordion {
+/* ---- 이번에 구운 방법 (OVENOTE-171) */
+.recipe {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.recipe__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 30px;
+  line-height: 1.25;
+}
+
+.recipe__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--space-16);
+  align-items: start;
+}
+
+.recipe__card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 20px 22px;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-20);
   background: var(--color-surface);
 }
 
-.accordion summary {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 58px;
-  padding: 0 21px;
-  font-weight: 700;
-  cursor: pointer;
-  list-style: none;
-  border-radius: var(--radius-20);
-}
-
-.accordion summary::-webkit-details-marker {
-  display: none;
-}
-
-.accordion__chevron {
-  margin-left: auto;
-  transition: transform 0.15s;
-}
-
-.accordion[open] .accordion__chevron {
-  transform: rotate(180deg);
-}
-
-.accordion__body {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 0 21px 19px;
-}
-
-.accordion__body--row {
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-}
-
-.env {
+.recipe__label {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.35;
+}
+
+.ingredients__amount {
+  flex: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.facts__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.facts__row:last-child,
+.ingredients li:last-child {
+  border-bottom: 0;
+}
+
+.facts dt {
+  color: var(--color-muted);
+}
+
+.facts dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .ingredients {
@@ -620,6 +670,16 @@ watch(
   font-size: var(--text-label);
   font-weight: 700;
   cursor: pointer;
+}
+
+.text-button {
+  text-decoration: none;
+}
+
+/* 비슷한 실패 찾기 · 몽실이에게 묻기: 공개·지우기보다 한 단계 눈에 띄게 */
+.text-button--accent {
+  border-color: var(--color-butter);
+  background: var(--color-butter);
 }
 
 .text-button:disabled {
@@ -673,6 +733,15 @@ watch(
     grid-template-columns: 1fr;
     gap: 28px;
   }
+
+  .recipe__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .recipe__card:nth-child(2) {
+    grid-column: 1 / -1;
+    order: 1;
+  }
 }
 
 @media (max-width: 767px) {
@@ -688,64 +757,18 @@ watch(
   .info__headline {
     font-size: 30px;
   }
-}
 
-/* Figma AI chat bar (1200×76): 아이콘 · 안내 · AI FAB(182×50) */
-.chat-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-12);
-  padding: 13px 13px 13px 21px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-pill);
-  background: var(--color-surface);
-}
-
-.chat-bar__icon {
-  flex: none;
-  color: var(--color-primary);
-}
-
-.chat-bar__text {
-  flex: 1 1 200px;
-  margin: 0;
-  color: var(--color-muted);
-  font-size: var(--text-body);
-}
-
-.chat-bar__fab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-width: 182px;
-  min-height: 50px;
-  padding: 0 20px;
-  border-radius: var(--radius-pill);
-  background: var(--color-butter);
-  color: var(--color-ink);
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.chat-bar__fab:hover {
-  filter: brightness(0.97);
-}
-
-.chat-bar__fab:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
-}
-
-@media (max-width: 767px) {
-  .chat-bar {
-    border-radius: var(--radius-20);
-    padding: 16px;
+  .recipe__grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .chat-bar__fab {
-    width: 100%;
+  .recipe__card:nth-child(2) {
+    order: 0;
+  }
+
+  .recipe__title {
+    font-size: 26px;
   }
 }
+
 </style>

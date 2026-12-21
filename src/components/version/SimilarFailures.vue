@@ -1,8 +1,10 @@
 <!-- '나와 비슷한 실패' (OVENOTE-157). API 명세 11장 POST /versions/{id}/similar/ — 내 기록에서만 보인다.
      Figma 시안이 없어 '같은 실패를 극복한 기록'(AnalysisPanel) 카드 톤을 따랐다.
-     찾기에 GMS 크레딧이 들 수 있어 화면을 열 때 자동으로 부르지 않고 '찾기'를 눌렀을 때만 부른다. -->
+     찾기에 GMS 크레딧이 들 수 있어 화면을 열 때 자동으로 부르지 않고 '찾기'를 눌렀을 때만 부른다.
+     OVENOTE-171: 기록 상세에서는 위쪽 '나와 비슷한 실패 찾기' 버튼을 눌러야 이 칸이 열리므로(auto-start)
+     열리자마자 찾는다. 닫기를 누르면 'close'를 보낸다. -->
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import mongsilCompare from '@/assets/images/characters/mongsil/compare-records.png'
 import LineIcon from '@/components/common/LineIcon.vue'
@@ -13,7 +15,9 @@ import { SIMILAR_PAGE_SIZE, hasMore, resultsNote, similarCard } from '@/utils/si
 
 const props = defineProps({
   versionId: { type: Number, required: true },
+  autoStart: { type: Boolean, default: false },
 })
+const emit = defineEmits(['close'])
 
 const state = ref('idle') // idle | loading | ready | error
 const items = ref([])
@@ -80,8 +84,13 @@ watch(
     items.value = []
     total.value = 0
     page.value = 0
+    if (props.autoStart) search()
   },
 )
+
+onMounted(() => {
+  if (props.autoStart) search()
+})
 </script>
 
 <template>
@@ -100,7 +109,10 @@ watch(
           <input v-model="overcomeOnly" type="checkbox" :disabled="state === 'loading'" />
           <span>극복한 기록만</span>
         </label>
-        <PillButton v-if="state === 'idle'" @click="search">비슷한 실패 찾기</PillButton>
+        <PillButton v-if="state === 'idle' && !autoStart" @click="search">비슷한 실패 찾기</PillButton>
+        <button v-if="autoStart" type="button" class="similar__close" aria-label="나와 비슷한 실패 닫기" @click="emit('close')">
+          <LineIcon name="close" :size="20" />
+        </button>
       </div>
     </header>
 
@@ -374,5 +386,22 @@ watch(
   .similar__list {
     grid-template-columns: 1fr;
   }
+}
+.similar__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.similar__close:focus-visible {
+  outline: 3px solid var(--color-butter);
+  outline-offset: 2px;
 }
 </style>
