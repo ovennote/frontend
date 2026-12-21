@@ -2,8 +2,15 @@
 import { formatChange } from './recipeBook'
 
 export const FEED_SCOPES = [
-  { value: 'all', label: '전체' },
+  { value: 'all', label: '전체 사용자' },
   { value: 'following', label: '팔로잉' },
+]
+
+// 대분류 (OVENOTE-167): 제과·제빵 → 중분류(메뉴) → 소분류(그 메뉴의 증상)
+export const FEED_CATEGORIES = [
+  { value: '', label: '전체' },
+  { value: '제과', label: '제과' },
+  { value: '제빵', label: '제빵' },
 ]
 
 export const FEED_SORTS = [
@@ -17,14 +24,16 @@ export const MAX_COMMENT_LENGTH = 500
 const first = (value) => (Array.isArray(value) ? value[0] : value)
 const pick = (value, options) => (options.some((o) => o.value === value) ? value : options[0].value)
 
-// 주소(?type&sort&menu&symptom&q)를 화면 상태로. 잘못된 값은 기본값으로 돌린다
+// 주소(?type&sort&category&menu&symptom&q)를 화면 상태로. 잘못된 값은 기본값으로 돌린다
 export function parseFeedQuery(query = {}) {
   const menuId = Number.parseInt(first(query.menu), 10)
+  const category = first(query.category)
   const rawSymptoms = query.symptom == null ? [] : [].concat(query.symptom)
   const symptoms = [...new Set(rawSymptoms.map((s) => String(s).trim()).filter(Boolean))]
   return {
     type: pick(first(query.type), FEED_SCOPES),
     sort: pick(first(query.sort), FEED_SORTS),
+    category: FEED_CATEGORIES.some((c) => c.value && c.value === category) ? category : '',
     menuId: Number.isInteger(menuId) && menuId > 0 ? menuId : null,
     symptoms,
     q: String(first(query.q) ?? '').trim().slice(0, MAX_QUERY_LENGTH),
@@ -36,6 +45,7 @@ export function toFeedQuery(state) {
   return {
     type: state.type !== 'all' ? state.type : undefined,
     sort: state.sort !== 'latest' ? state.sort : undefined,
+    category: state.category || undefined,
     menu: state.menuId ? String(state.menuId) : undefined,
     symptom: state.symptoms?.length ? [...state.symptoms] : undefined,
     q: state.q || undefined,
@@ -60,18 +70,41 @@ export function symptomIdsFor(allSymptoms, names, menuId) {
     .map((s) => s.symptomId)
 }
 
-export function symptomButtonLabel(count) {
-  return count ? `증상 필터 · ${count}` : '증상으로 좁혀보기'
+// 지금 보고 있는 대분류. 주소에 메뉴만 있으면(예전 주소·다른 화면 링크) 그 메뉴의 분류
+export function activeCategory(state, menus) {
+  const menu = (menus ?? []).find((m) => m.menuId === state.menuId)
+  return menu?.category ?? state.category ?? ''
 }
 
-export function symptomPanelTitle(menuName) {
-  return menuName ? `${menuName}의 어떤 점이 궁금한가요?` : '비슷한 증상의 기록을 찾아요'
+// 중분류: 고른 대분류의 메뉴만. 대분류를 고르지 않았으면 보여 주지 않는다(메뉴가 22개라 한 번에 늘어놓지 않음)
+export function menusIn(menus, category) {
+  if (!category) return []
+  return (menus ?? []).filter((m) => m.category === category)
 }
 
-// 결과 제목: '최근 공개된 기록' / '팔로우한 오븐의 기록' / '쿠키 · 너무 퍼짐 기록' / '"퍼짐" 검색 결과'
-export function resultsTitle({ type, menuName, symptoms = [], q }) {
+// 대분류를 바꾸면: 다른 분류의 메뉴·증상은 뺀다
+export function changeCategory(state, category, menus) {
+  const menu = (menus ?? []).find((m) => m.menuId === state.menuId)
+  const keepMenu = menu && menu.category === category
+  return { category, menuId: keepMenu ? state.menuId : null, symptoms: keepMenu ? state.symptoms : [] }
+}
+
+// 고른 필터 경로: ['제과', '마카롱', '피에 없음 · 속 빔']
+export function filterPath({ category, menuName, symptoms = [] }) {
+  return [category, menuName, symptoms.join(' · ')].filter(Boolean)
+}
+
+// 단계 안내 한 줄
+export function filterHint({ category, menuId }) {
+  if (!category) return '분류를 고르면 메뉴가 나와요.'
+  if (!menuId) return '메뉴를 고르면 그 메뉴의 증상으로 좁힐 수 있어요.'
+  return ''
+}
+
+// 결과 제목: '최근 공개된 기록' / '팔로우한 오븐의 기록' / '제과 기록' / '쿠키 · 너무 퍼짐 기록' / '"퍼짐" 검색 결과'
+export function resultsTitle({ type, category, menuName, symptoms = [], q }) {
   if (q) return `‘${q}’ 검색 결과`
-  const filters = [menuName, ...symptoms].filter(Boolean)
+  const filters = [menuName || category, ...symptoms].filter(Boolean)
   if (filters.length) return `${filters.join(' · ')} 기록`
   return type === 'following' ? '팔로우한 오븐의 기록' : '최근 공개된 기록'
 }

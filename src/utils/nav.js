@@ -22,6 +22,29 @@ export const TAB_ITEMS = [
   { key: 'me', label: '내 정보', icon: 'user', to: { name: 'profile' } },
 ]
 
+// '레시피 탐색'에 마우스를 올리면(키보드는 포커스) 나오는 서브 메뉴 (OVENOTE-167).
+// 전체·팔로잉은 피드 범위(?type)라, 탐색 화면에 있을 때는 고른 필터를 그대로 두고 범위만 바꾼다
+export const EXPLORE_SUB_ITEMS = [
+  { key: 'all', label: '전체 사용자 기록' },
+  { key: 'following', label: '팔로잉 기록' },
+  { key: 'recipes', label: '기본 레시피' },
+]
+
+export function exploreSubLink(key, route) {
+  if (key === 'recipes') return { name: 'recipes' }
+  const keep = route?.name === 'explore' ? { ...route.query } : {}
+  delete keep.type
+  return { name: 'explore', query: key === 'following' ? { ...keep, type: 'following' } : keep }
+}
+
+// 서브 메뉴에서 불이 들어올 항목
+export function activeExploreSub(route) {
+  if (route?.name === 'recipes' || route?.name === 'recipe-detail') return 'recipes'
+  if (route?.name !== 'explore') return ''
+  const type = Array.isArray(route.query?.type) ? route.query.type[0] : route.query?.type
+  return type === 'following' ? 'following' : 'all'
+}
+
 // 현재 화면에서 불이 들어올 메뉴 key
 export function activeNavKey(route) {
   return route?.meta?.nav ?? ''

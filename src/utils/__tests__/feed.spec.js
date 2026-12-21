@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  activeCategory,
   applyBookmark,
+  changeCategory,
   feedCard,
   feedEmptyState,
+  filterHint,
+  filterPath,
   isEdited,
+  menusIn,
   parseFeedQuery,
   relativeTime,
   resultsTitle,
   shortDate,
-  symptomButtonLabel,
   symptomChoices,
   symptomIdsFor,
-  symptomPanelTitle,
   toFeedQuery,
 } from '../feed'
 
@@ -25,25 +28,28 @@ const SYMPTOMS = [
 
 describe('parseFeedQuery / toFeedQuery', () => {
   it('기본값', () => {
-    expect(parseFeedQuery({})).toEqual({ type: 'all', sort: 'latest', menuId: null, symptoms: [], q: '' })
+    expect(parseFeedQuery({})).toEqual({ type: 'all', sort: 'latest', category: '', menuId: null, symptoms: [], q: '' })
   })
 
   it('주소 값을 읽고 잘못된 값은 기본값으로', () => {
     expect(
       parseFeedQuery({ type: 'following', sort: 'popular', menu: '10', symptom: ['너무 퍼짐', ' ', '너무 퍼짐'], q: ' 퍼짐 ' }),
-    ).toEqual({ type: 'following', sort: 'popular', menuId: 10, symptoms: ['너무 퍼짐'], q: '퍼짐' })
-    expect(parseFeedQuery({ type: 'x', sort: 'old', menu: 'abc', symptom: '속 빔' })).toEqual({
-      type: 'all', sort: 'latest', menuId: null, symptoms: ['속 빔'], q: '',
+    ).toEqual({ type: 'following', sort: 'popular', category: '', menuId: 10, symptoms: ['너무 퍼짐'], q: '퍼짐' })
+    expect(parseFeedQuery({ type: 'x', sort: 'old', category: '케이크', menu: 'abc', symptom: '속 빔' })).toEqual({
+      type: 'all', sort: 'latest', category: '', menuId: null, symptoms: ['속 빔'], q: '',
     })
+    expect(parseFeedQuery({ category: '제빵' }).category).toBe('제빵')
     expect(parseFeedQuery({ q: 'x'.repeat(60) }).q).toHaveLength(50)
   })
 
   it('기본값은 주소에 남기지 않는다', () => {
     expect(toFeedQuery(parseFeedQuery({}))).toEqual({
-      type: undefined, sort: undefined, menu: undefined, symptom: undefined, q: undefined,
+      type: undefined, sort: undefined, category: undefined, menu: undefined, symptom: undefined, q: undefined,
     })
-    expect(toFeedQuery({ type: 'following', sort: 'popular', menuId: 10, symptoms: ['속 빔'], q: '빔' })).toEqual({
-      type: 'following', sort: 'popular', menu: '10', symptom: ['속 빔'], q: '빔',
+    expect(
+      toFeedQuery({ type: 'following', sort: 'popular', category: '제과', menuId: 10, symptoms: ['속 빔'], q: '빔' }),
+    ).toEqual({
+      type: 'following', sort: 'popular', category: '제과', menu: '10', symptom: ['속 빔'], q: '빔',
     })
   })
 })
@@ -61,11 +67,41 @@ describe('증상 필터', () => {
     expect(symptomIdsFor(SYMPTOMS, [], null)).toEqual([])
   })
 
-  it('버튼·패널 문구', () => {
-    expect(symptomButtonLabel(0)).toBe('증상으로 좁혀보기')
-    expect(symptomButtonLabel(2)).toBe('증상 필터 · 2')
-    expect(symptomPanelTitle('쿠키')).toBe('쿠키의 어떤 점이 궁금한가요?')
-    expect(symptomPanelTitle('')).toBe('비슷한 증상의 기록을 찾아요')
+})
+
+const MENUS = [
+  { menuId: 10, name: '쿠키', category: '제과' },
+  { menuId: 20, name: '마카롱', category: '제과' },
+  { menuId: 30, name: '식빵', category: '제빵' },
+]
+
+describe('분류 → 메뉴 → 증상 (OVENOTE-167)', () => {
+  it('보고 있는 분류: 메뉴가 있으면 메뉴의 분류', () => {
+    expect(activeCategory({ category: '', menuId: 30 }, MENUS)).toBe('제빵')
+    expect(activeCategory({ category: '제과', menuId: null }, MENUS)).toBe('제과')
+    expect(activeCategory({ category: '', menuId: null }, MENUS)).toBe('')
+  })
+
+  it('메뉴는 분류를 고른 뒤에 그 분류 것만', () => {
+    expect(menusIn(MENUS, '')).toEqual([])
+    expect(menusIn(MENUS, '제과').map((m) => m.name)).toEqual(['쿠키', '마카롱'])
+  })
+
+  it('분류를 바꾸면 다른 분류의 메뉴·증상은 뺀다', () => {
+    const state = { category: '제과', menuId: 10, symptoms: ['너무 퍼짐'] }
+    expect(changeCategory(state, '제빵', MENUS)).toEqual({ category: '제빵', menuId: null, symptoms: [] })
+    expect(changeCategory(state, '제과', MENUS)).toEqual({ category: '제과', menuId: 10, symptoms: ['너무 퍼짐'] })
+    expect(changeCategory(state, '', MENUS)).toEqual({ category: '', menuId: null, symptoms: [] })
+  })
+
+  it('고른 경로와 다음 단계 안내', () => {
+    expect(filterPath({ category: '제과', menuName: '마카롱', symptoms: ['피에 없음', '속 빔'] })).toEqual([
+      '제과', '마카롱', '피에 없음 · 속 빔',
+    ])
+    expect(filterPath({ category: '', menuName: '', symptoms: [] })).toEqual([])
+    expect(filterHint({ category: '' })).toContain('분류를 고르면')
+    expect(filterHint({ category: '제과', menuId: null })).toContain('메뉴를 고르면')
+    expect(filterHint({ category: '제과', menuId: 10 })).toBe('')
   })
 })
 
@@ -73,6 +109,8 @@ describe('resultsTitle', () => {
   it('상황별 제목', () => {
     expect(resultsTitle({ type: 'all' })).toBe('최근 공개된 기록')
     expect(resultsTitle({ type: 'following' })).toBe('팔로우한 오븐의 기록')
+    expect(resultsTitle({ type: 'all', category: '제빵' })).toBe('제빵 기록')
+    expect(resultsTitle({ type: 'all', category: '제과', menuName: '쿠키' })).toBe('쿠키 기록')
     expect(resultsTitle({ type: 'all', menuName: '쿠키', symptoms: ['너무 퍼짐'] })).toBe('쿠키 · 너무 퍼짐 기록')
     expect(resultsTitle({ type: 'all', menuName: '쿠키', q: '퍼짐' })).toBe('‘퍼짐’ 검색 결과')
   })
