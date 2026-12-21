@@ -1,7 +1,9 @@
 <!-- 버전(베이킹 기록) 작성·수정. Figma: v2 · write1 / 레시피 → write2 / 굽기와 환경 → write / 새 기록 · 결과 남기기
      (1440 · 768 · 390). 항목은 docs(API 명세 6장 VersionRequest) 기준.
      Figma의 '이전 기록에서 바꾼 점'·'오븐·환경 메모'는 API에 칸이 없어 아직 받지 않는다.
-     새 기록의 2단계에 처음 들어오면 기온·습도를 기상청 값으로 채운다(OVENOTE-73). AI 분석 요청은 분석 기능에서 연결한다. -->
+     새 기록의 2단계에 처음 들어오면 기온·습도를 기상청 값으로 채운다(OVENOTE-73). AI 분석 요청은 분석 기능에서 연결한다.
+     OVENOTE-165: 챗봇에서 '이 대화로 기록하기'로 오면(?chatSessionId=) 대화 요약을 추가 정보에 채우고,
+     몽실이가 고른 바꿔 볼 값을 옆에 보여 준다. 제안은 [적용]을 눌러야 칸에 들어간다. -->
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -14,6 +16,8 @@ import LineIcon from '@/components/common/LineIcon.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
+import ChatDraftPanel from '@/components/version/ChatDraftPanel.vue'
+import { chatApi } from '@/api/chat'
 import { pagesApi } from '@/api/pages'
 import { usersApi } from '@/api/users'
 import { versionsApi } from '@/api/versions'
@@ -22,6 +26,7 @@ import { weatherApi } from '@/api/weather'
 import { useAuthStore } from '@/stores/auth'
 import { AI_PHOTO_COUNT } from '@/utils/analysis'
 import { parseApiError } from '@/utils/apiErrors'
+import { applySuggestion, chatMemo, chatSessionIdFrom, isSuggestionApplied } from '@/utils/chatDraft'
 import { forkStartNote } from '@/utils/fork'
 import { fromRecipe, recipeStartNote } from '@/utils/recipe'
 import { hasErrors } from '@/utils/validators'
@@ -61,6 +66,11 @@ const carriedFrom = ref(null) // 이어 쓴 이전 버전 번호
 const recipeNote = ref('') // 기본 레시피로 시작한 ver.1 안내
 const loading = ref(true)
 const loadProblem = ref('') // notFound | forbidden | error
+
+// 대화로 기록하기 (OVENOTE-165)
+const chat = ref(null) // { sessionId, title, summary }
+const draft = reactive({ loading: false, error: '', suggestions: [], baseVersionNo: null })
+let draftRequest = 0
 
 const form = reactive(emptyVersionForm())
 const errors = reactive({})
@@ -135,6 +145,48 @@ async function forkedRecipe(forkedFrom) {
   }
 }
 
+// 챗봇에서 왔으면 대화 요약을 '추가 정보'에 채우고(작성 중으로 보지 않음), 바꿔 볼 값 제안을 받는다.
+// 대화를 못 불러오면(지워짐·남의 대화) 그냥 빈 기록으로
+async function startFromChat() {
+  const sessionId = chatSessionIdFrom(route.query)
+  if (!sessionId) return
+  try {
+    chat.value = await chatApi.getSession(sessionId)
+  } catch {
+    return
+  }
+  const memo = chatMemo(chat.value.summary)
+  if (memo && !form.additionalInfo) {
+    form.additionalInfo = memo
+    savedSnapshot = JSON.stringify(form)
+  }
+  loadDraft()
+}
+
+async function loadDraft() {
+  if (!chat.value) return
+  const request = ++draftRequest
+  Object.assign(draft, { loading: true, error: '' })
+  try {
+    const data = await chatApi.recordDraft(chat.value.sessionId, page.value.pageId)
+    if (request !== draftRequest) return
+    Object.assign(draft, { suggestions: data.suggestions, baseVersionNo: data.baseVersionNo })
+  } catch (error) {
+    if (request !== draftRequest) return
+    draft.error = parseApiError(error).message
+  } finally {
+    if (request === draftRequest) draft.loading = false
+  }
+}
+
+function onApplySuggestion(suggestion) {
+  errors[applySuggestion(form, suggestion)] = ''
+}
+
+function onApplyAll() {
+  for (const s of draft.suggestions) if (!isSuggestionApplied(form, s)) onApplySuggestion(s)
+}
+
 async function load() {
   resetWeather()
   loading.value = true
@@ -142,6 +194,8 @@ async function load() {
   step.value = 1
   carriedFrom.value = null
   recipeNote.value = ''
+  chat.value = null
+  Object.assign(draft, { loading: false, error: '', suggestions: [], baseVersionNo: null })
   try {
     if (isEdit.value) {
       version.value = await versionsApi.getVersion(route.params.versionId)
@@ -167,6 +221,7 @@ async function load() {
         const preset = page.value.forkedFrom ? await forkedRecipe(page.value.forkedFrom) : await startingRecipe()
         resetForm({ goal: page.value.goal ?? '', ...preset })
       }
+      await startFromChat()
     }
     const [symptomList, myOven] = await Promise.all([
       versionsApi.listSymptoms(page.value.menu.menuId),
@@ -735,7 +790,19 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
           </div>
         </form>
 
-        <aside class="columns__side">
+        <aside class="columns__side" :class="{ 'columns__side--chat': chat && step < 3 }">
+          <ChatDraftPanel
+            v-if="chat && step < 3"
+            :chat="chat"
+            :form="form"
+            :suggestions="draft.suggestions"
+            :base-version-no="draft.baseVersionNo"
+            :loading="draft.loading"
+            :error="draft.error"
+            @apply="onApplySuggestion"
+            @apply-all="onApplyAll"
+            @retry="loadDraft"
+          />
           <!-- Figma: Baking note (1·2단계) -->
           <section v-if="step < 3" class="card side-note" aria-label="작성 도움말">
             <img class="side-note__character" :src="cookieWelcome" alt="" />
@@ -890,6 +957,11 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
   gap: var(--space-24);
   position: sticky;
   top: 100px;
+}
+
+/* 대화로 기록하기(OVENOTE-165): 제안 목록이 길어 붙여 두지 않는다 */
+.columns__side--chat {
+  position: static;
 }
 
 .write-form {
@@ -1494,6 +1566,15 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
 
   .columns__side {
     position: static;
+  }
+
+  /* 한 줄로 쌓일 때는 대화 요약·제안만 입력칸보다 먼저 보여 준다 (작성 도움말은 그대로 아래) */
+  .columns__side--chat {
+    display: contents;
+  }
+
+  .columns__side--chat > .draft {
+    order: -1;
   }
 }
 

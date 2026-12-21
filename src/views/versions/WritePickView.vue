@@ -1,9 +1,10 @@
 <!-- '기록하기'(GNB·탭바) → 어느 베이킹 페이지에 기록할지 고르기.
       Figma에는 이 단계가 따로 없어 나의 연구실 카드 모양을 줄여 만들었다.
-     페이지가 하나뿐이어도 새 메뉴 페이지를 만들 수 있게 바로 넘기지 않는다. -->
+     페이지가 하나뿐이어도 새 메뉴 페이지를 만들 수 있게 바로 넘기지 않는다.
+     챗봇의 '이 대화로 기록하기'에서 왔으면(?chatSessionId=) 고른 페이지의 기록 화면까지 대화를 이어 준다 (OVENOTE-165). -->
 <script setup>
-import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import cookieWriting from '@/assets/images/characters/cookie/writing.png'
 import LineIcon from '@/components/common/LineIcon.vue'
@@ -12,8 +13,21 @@ import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
 import { pagesApi } from '@/api/pages'
 import { formatDate, statusLabel } from '@/utils/bakingPage'
+import { chatSessionIdFrom } from '@/utils/chatDraft'
 
+const route = useRoute()
 const router = useRouter()
+
+// 챗봇에서 왔으면 다음 화면에도 대화를 넘긴다
+const chatQuery = computed(() => {
+  const id = chatSessionIdFrom(route.query)
+  return id ? { chatSessionId: String(id) } : {}
+})
+const lead = computed(() =>
+  chatQuery.value.chatSessionId
+    ? '몽실이와 나눈 대화를 이어서 기록할 페이지를 골라요. 바꿔 볼 값은 기록 화면에서 보여 드려요.'
+    : '같은 메뉴의 시도는 한 페이지에 모아야 버전끼리 비교할 수 있어요.',
+)
 
 const items = ref([])
 const total = ref(0)
@@ -34,7 +48,7 @@ onMounted(async () => {
 })
 
 function goCreatePage() {
-  router.push({ name: 'page-create', query: { next: 'write' } })
+  router.push({ name: 'page-create', query: { next: 'write', ...chatQuery.value } })
 }
 </script>
 
@@ -43,7 +57,7 @@ function goCreatePage() {
     <PageHeading
       :crumbs="[{ label: '나의 연구실', to: { name: 'lab' } }, { label: '기록하기' }]"
       title="어디에 기록할까요?"
-      lead="같은 메뉴의 시도는 한 페이지에 모아야 버전끼리 비교할 수 있어요."
+      :lead="lead"
     />
 
     <p v-if="loading" class="status" role="status">불러오는 중이에요…</p>
@@ -60,7 +74,7 @@ function goCreatePage() {
       <template v-else>
         <ul class="list">
           <li v-for="p in items" :key="p.pageId">
-            <RouterLink class="item" :to="{ name: 'version-create', params: { pageId: p.pageId } }">
+            <RouterLink class="item" :to="{ name: 'version-create', params: { pageId: p.pageId }, query: chatQuery }">
               <span class="item__photo">
                 <img v-if="p.coverImageUrl" :src="p.coverImageUrl" alt="" />
                 <span v-else aria-hidden="true">{{ p.menu.name }}</span>
