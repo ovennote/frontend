@@ -31,9 +31,19 @@ export const chatApi = {
   createSession: (versionId = null) =>
     client.post('/chat/sessions/', versionId ? { versionId } : {}).then((r) => r.data),
 
-  // 최근에 이야기한 순 { items: [{ sessionId, title, versionId, lastMessageAt }], page, size, total }
-  listSessions: ({ page = 1, size = 20 } = {}) =>
-    client.get('/chat/sessions/', { params: { page, size } }).then((r) => r.data),
+  // 최근에 이야기한 순 { items: [{ sessionId, title, versionId, lastMessageAt, summary, savedAt }], page, size, total }
+  // saved=true면 저장한 대화만, 저장한 순 (OVENOTE-161)
+  listSessions: ({ page = 1, size = 20, saved = false } = {}) =>
+    client
+      .get('/chat/sessions/', { params: { page, size, ...(saved ? { saved: true } : {}) } })
+      .then((r) => r.data),
+
+  // 대화를 AI가 요약해 저장 → { sessionId, title, summary, versionId, messageCount, savedAt }
+  // 저장한 뒤 새 글이 없으면 서버가 요약을 다시 만들지 않고 그대로 돌려준다
+  saveSession: (sessionId) => client.post(`/chat/sessions/${sessionId}/save/`).then((r) => r.data),
+
+  // 저장 취소 (대화는 다시 숨겨진다)
+  unsaveSession: (sessionId) => client.delete(`/chat/sessions/${sessionId}/save/`),
 
   deleteSession: (sessionId) => client.delete(`/chat/sessions/${sessionId}/`),
 

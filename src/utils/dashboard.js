@@ -86,3 +86,28 @@ export function ingredientTable(changes, limit = INGREDIENT_COLUMNS) {
     .map((row) => ({ name: row.name, cells: row.values.map(ingredientCell) }))
   return { columns, rows, hidden: start }
 }
+
+// '저장한 몽실이 대화' 카드 줄 (OVENOTE-163, API 명세 15장 savedChats)
+export function savedChatItems(savedChats) {
+  return (savedChats ?? []).map((c) => ({
+    sessionId: c.sessionId,
+    title: (c.title ?? '').trim() || '몽실이와 나눈 대화',
+    summary: (c.summary ?? '').trim(),
+    versionId: c.versionId ?? null,
+    meta: [savedDate(c.savedAt), `말 ${c.messageCount ?? 0}개`].filter(Boolean).join(' · '),
+  }))
+}
+
+// 3개만 보여 주고 나머지는 개수만
+export function savedChatMore(total, shown) {
+  const rest = (total ?? 0) - (shown ?? 0)
+  return rest > 0 ? `이 밖에 ${rest}개의 대화를 더 저장해 두었어요.` : ''
+}
+
+function savedDate(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} 저장`
+}
