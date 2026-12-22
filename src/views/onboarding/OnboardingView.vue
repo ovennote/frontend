@@ -75,7 +75,7 @@ async function onSubmit() {
 
 <template>
   <main class="page">
-    <PageHeading :crumbs="[{ label: '나의 연구실', to: { name: 'lab' } }, { label: title }]" :title="title" lead="GETTING STARTED · 01 / 01" />
+    <PageHeading :crumbs="[{ label: '나의 연구실', to: { name: 'lab' } }, { label: title }]" :title="title" />
     <p class="intro">내 환경을 기록하면 더 나다운 실험을 이어갈 수 있어요.</p>
 
     <div class="columns">
@@ -117,7 +117,6 @@ async function onSubmit() {
           @input="errors.memo = ''"
         />
 
-        <p class="note">오븐 메모는 AI 분석에 함께 반영돼요. 언제든 내 정보에서 바꿀 수 있어요.</p>
         <p v-if="formMessage" class="error" role="alert">{{ formMessage }}</p>
 
         <div class="actions">
@@ -166,7 +165,6 @@ async function onSubmit() {
   flex: 416 1 0;
 }
 
-.note,
 .error {
   margin: 0;
   font-size: var(--text-small);

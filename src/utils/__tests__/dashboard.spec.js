@@ -30,7 +30,7 @@ describe('dashboard utils', () => {
       ['베이킹 노트', 6, '진행 중 4 · 완료 2'],
       ['누적 기록', 24, '지난달보다 8번 더 구웠어요'],
       ['평균 별점', '3.6', '별점을 남긴 기록 20개'],
-      ['극복 완료', 3, '작은 변화가 만든 성공'],
+      ['극복 완료', 3, ''],
     ])
     const empty = statCards(undefined, undefined)
     expect(empty.map((c) => c.value)).toEqual([0, 0, '—', 0])
@@ -187,8 +187,8 @@ describe('전체 현황 (OVENOTE-169)', () => {
     expect(rows.map((r) => [r.label, r.countLabel, r.percent])).toEqual([
       ['재료 양', '3번 / 6번 중', 100], ['온도', '2번 / 6번 중', 67],
     ])
-    expect(changeHint({ comparedCount: 0 })).toContain('2개 이상')
-    expect(changeHint({ comparedCount: 3 })).toContain('한 가지씩')
+    expect(changeHint({ comparedCount: 0 })).toBe('아직 비교할 기록이 없어요.')
+    expect(changeHint({ comparedCount: 3 })).toBe('')
   })
 
   it('받은 반응 숫자', () => {

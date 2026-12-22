@@ -23,11 +23,6 @@ const chatQuery = computed(() => {
   const id = chatSessionIdFrom(route.query)
   return id ? { chatSessionId: String(id) } : {}
 })
-const lead = computed(() =>
-  chatQuery.value.chatSessionId
-    ? '몽실이와 나눈 대화를 이어서 기록할 페이지를 골라요. 바꿔 볼 값은 기록 화면에서 보여 드려요.'
-    : '같은 메뉴의 시도는 한 페이지에 모아야 버전끼리 비교할 수 있어요.',
-)
 
 const items = ref([])
 const total = ref(0)
@@ -57,7 +52,6 @@ function goCreatePage() {
     <PageHeading
       :crumbs="[{ label: '나의 연구실', to: { name: 'lab' } }, { label: '기록하기' }]"
       title="어디에 기록할까요?"
-      :lead="lead"
     />
 
     <p v-if="loading" class="status" role="status">불러오는 중이에요…</p>

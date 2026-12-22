@@ -13,7 +13,6 @@ import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
 import { chatApi } from '@/api/chat'
 import { dashboardApi } from '@/api/dashboard'
-import { useAuthStore } from '@/stores/auth'
 import {
   activityBars,
   activitySummary,
@@ -31,16 +30,11 @@ const TITLE = '꾸준히 구운 만큼, 쌓인 변화'
 const crumbs = [{ label: '대시보드' }]
 
 const router = useRouter()
-const auth = useAuthStore()
 
 const data = ref(null)
 const loading = ref(true)
 const error = ref('')
 
-const lead = computed(() => {
-  const nickname = auth.user?.nickname
-  return nickname ? `${nickname}님의 베이킹 전체를 한눈에 확인해요.` : '나의 베이킹 전체를 한눈에 확인해요.'
-})
 const overview = computed(() => data.value?.overview ?? null)
 const cards = computed(() => statCards(data.value?.stats, overview.value))
 const hasPages = computed(() => (data.value?.pages ?? []).length > 0)
@@ -92,7 +86,7 @@ onMounted(load)
 
 <template>
   <main class="dashboard">
-    <PageHeading :crumbs="crumbs" :title="TITLE" :lead="lead" />
+    <PageHeading :crumbs="crumbs" :title="TITLE" />
 
     <p v-if="loading" class="status" role="status">불러오는 중이에요…</p>
     <div v-else-if="error" class="load-error">
@@ -104,7 +98,7 @@ onMounted(load)
         <li v-for="card in cards" :key="card.key" class="stat">
           <p class="stat__label">{{ card.label }}</p>
           <p class="stat__value">{{ card.value }}</p>
-          <p class="stat__note">{{ card.note }}</p>
+          <p v-if="card.note" class="stat__note">{{ card.note }}</p>
         </li>
       </ul>
 
@@ -134,7 +128,7 @@ onMounted(load)
             </li>
           </ol>
           <p id="activity-summary" class="panel__caption">
-            {{ monthsSummary }} 막대 위는 기록 수, 아래 ★는 그 달 평균 별점이에요.
+            {{ monthsSummary }}
           </p>
         </section>
 
@@ -165,7 +159,7 @@ onMounted(load)
         <!-- 자주 만난 증상: 고른 버전 수 가로 막대 -->
         <section class="panel" aria-labelledby="symptoms-title">
           <h2 id="symptoms-title" class="panel__title">자주 만난 증상</h2>
-          <p v-if="!symptoms.length" class="panel__caption">기록에 증상을 고르면 자주 겪는 문제를 모아 보여 드려요.</p>
+          <p v-if="!symptoms.length" class="panel__caption">아직 고른 증상이 없어요.</p>
           <ul v-else class="bars">
             <li v-for="row in symptoms" :key="row.key" class="bars__row">
               <span class="bars__name">
@@ -181,9 +175,6 @@ onMounted(load)
               </span>
             </li>
           </ul>
-          <p v-if="symptoms.length" class="panel__caption">
-            ‘극복’은 그 증상이 나온 노트의 가장 최근 기록에서 더 이상 보이지 않는 증상이에요.
-          </p>
         </section>
 
         <!-- 내가 자주 바꾼 조건: 이웃한 두 기록 사이에 바꾼 횟수 -->
@@ -198,7 +189,7 @@ onMounted(load)
               <span class="bars__value">{{ row.countLabel }}</span>
             </li>
           </ul>
-          <p class="panel__caption">{{ changesHint }}</p>
+          <p v-if="changesHint" class="panel__caption">{{ changesHint }}</p>
         </section>
       </div>
 
@@ -221,9 +212,7 @@ onMounted(load)
         <!-- 나의 레시피북: 상단 메뉴 대신 여기서 들어간다 (OVENOTE-169) -->
         <section class="panel" aria-labelledby="book-title">
           <h2 id="book-title" class="panel__title">나의 레시피북</h2>
-          <p class="panel__caption">
-            완성한 내 레시피와, 다른 베이커에게서 담아 온 레시피 {{ book.count }}개가 모여 있어요.
-          </p>
+          <p class="panel__caption">레시피 {{ book.count }}개</p>
           <ul v-if="book.recent.length" class="notes">
             <li v-for="item in book.recent" :key="item.pageId">
               <RouterLink class="note" :to="{ name: 'page-detail', params: { pageId: item.pageId } }">
@@ -246,9 +235,7 @@ onMounted(load)
         </div>
         <div v-if="!savedChats.length" class="chats__empty">
           <img class="chats__character" :src="mongsilTalking" alt="" />
-          <p class="panel__caption">
-            몽실이와 나눈 대화는 화면을 나가면 사라져요. 남기고 싶은 대화는 [대화 저장]을 누르면 요약해서 여기에 모아 둘게요.
-          </p>
+          <p class="panel__caption">저장한 대화가 없어요.</p>
         </div>
         <ul v-else class="chats__list">
           <li v-for="chat in savedChats" :key="chat.sessionId" class="chat-card">
@@ -278,10 +265,6 @@ onMounted(load)
         <p v-if="savedError" class="error" role="alert">{{ savedError }}</p>
       </section>
 
-      <section class="message" aria-labelledby="message-title">
-        <h2 id="message-title" class="message__title">기록이 쌓일수록 선명해져요</h2>
-        <p class="message__lead">노트 하나의 별점 흐름과 재료 배합 변화는 각 노트를 열면 볼 수 있어요.</p>
-      </section>
     </template>
   </main>
 </template>
@@ -390,8 +373,6 @@ onMounted(load)
   color: var(--color-muted);
   word-break: keep-all;
 }
-
-
 
 /* 차트 막대 색: 한 가지 색만 쓴다 (값마다 숫자를 같이 적음). 배경 #fffbf5 대비 3:1 이상 */
 .dashboard {
@@ -728,29 +709,6 @@ onMounted(load)
 }
 
 /* ---- 하단 메시지 (안쪽 20) */
-.message {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 20px;
-  border-radius: var(--radius-20);
-  background: var(--color-sage);
-}
-
-.message__title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 700;
-  font-size: 26px;
-  line-height: 33px;
-}
-
-.message__lead {
-  margin: 0;
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
-  word-break: keep-all;
-}
 
 .status,
 .error {

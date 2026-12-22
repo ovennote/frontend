@@ -7,7 +7,8 @@ import LineIcon from '@/components/common/LineIcon.vue'
 import { backCrumb } from '@/utils/nav'
 
 const props = defineProps({
-  eyebrow: { type: String, default: 'OVENOTE · 나만의 베이킹 노트' },
+  // 작은 위치 표시. 비워 두면 안 보인다 (OVENOTE-174: 기본 문구 'OVENOTE · 나만의 베이킹 노트' 제거)
+  eyebrow: { type: String, default: '' },
   // [{ label, to? }] — 마지막 항목이 현재 화면
   crumbs: { type: Array, default: null },
   title: { type: String, required: true },
@@ -33,7 +34,7 @@ const back = computed(() => (props.crumbs ? backCrumb(props.crumbs) : null))
         {{ back.label }}
       </RouterLink>
     </template>
-    <p v-else class="heading__eyebrow">{{ eyebrow }}</p>
+    <p v-else-if="eyebrow" class="heading__eyebrow">{{ eyebrow }}</p>
     <h1 class="heading__title">{{ title }}</h1>
     <p v-if="lead" class="heading__lead">{{ lead }}</p>
   </header>

@@ -2,22 +2,6 @@
 
 export const MAX_ANSWER_LENGTH = 300
 
-// AI가 함께 보는 완성 사진 수 (OVENOTE-92·93). 서버 ai/services/photos.py MAX_PHOTOS와 같게 둔다
-export const AI_PHOTO_COUNT = 2
-
-// 분석 결과의 photos: AI가 실제로 본 사진 [{ imageId, url }]. 모양이 이상한 항목은 뺀다
-export function analysisPhotos(analysis) {
-  const items = Array.isArray(analysis?.photos) ? analysis.photos : []
-  return items.filter((p) => Number.isInteger(p?.imageId) && typeof p.url === 'string' && p.url)
-}
-
-// 분석 요청 전 안내: 이 기록의 사진 중 몇 장을 AI가 함께 보는지
-export function requestPhotoHint(version) {
-  const count = Math.min(version?.images?.length ?? 0, AI_PHOTO_COUNT)
-  if (count) return `완성 사진 ${count}장도 함께 살펴봐요.`
-  return '완성 사진을 올려 두면 AI가 사진도 함께 살펴봐요.'
-}
-
 // 이미 분석한 글이면 서버가 409와 함께 기존 결과를 준다 → 오류가 아니라 결과로 보여 준다
 export function existingAnalysisFrom(error) {
   const data = error?.response?.data
@@ -76,20 +60,6 @@ export function analysisParagraph(analysis) {
     tail = `다음번에는 ‘${changes[0]}’부터 바꿔서 해 보고, 그래도 아쉬우면 ‘${changes[1]}’도 해 보는 걸 추천드려요!`
   }
   return `${cause} ${tail}`
-}
-
-// 판단 근거: 기록에 남긴 증상 + 함께 본 사진 + 참고자료 제목 + 추정 안내
-export function evidenceLines(version, analysis) {
-  const lines = []
-  const symptoms = (version?.symptoms ?? []).map((s) => s.name).filter(Boolean)
-  if (symptoms.length) lines.push(`기록에 남긴 증상: ${symptoms.join(', ')}`)
-  const photos = analysisPhotos(analysis).length
-  if (photos) lines.push(`완성 사진 ${photos}장도 함께 봤어요.`)
-  for (const source of analysis?.sources ?? []) {
-    if (source?.title) lines.push(`참고자료: ${source.title}`)
-  }
-  if (analysis?.isGuess) lines.push('기록만으로는 원인을 좁히기 어려워 추정한 결과예요.')
-  return lines
 }
 
 // 답변 입력값 정리: 빈칸은 빼고, 하나도 없으면 null

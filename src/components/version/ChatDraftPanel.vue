@@ -76,7 +76,6 @@ const status = computed(() =>
     <button v-if="pending > 1" type="button" class="draft__all" @click="emit('apply-all')">
       남은 {{ pending }}개 모두 적용
     </button>
-    <p v-if="rows.length" class="draft__note">AI가 대화에서 고른 값이에요. 적용한 뒤 칸에서 꼭 확인해 주세요.</p>
   </section>
 </template>
 
@@ -104,8 +103,7 @@ const status = computed(() =>
 }
 
 .draft__label,
-.draft__status,
-.draft__note {
+.draft__status {
   margin: 0;
   color: var(--color-muted);
   font-size: var(--text-small);

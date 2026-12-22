@@ -120,7 +120,6 @@ watch(
     <PageHeading
       :crumbs="[{ label: '대시보드', to: { name: 'dashboard' } }, { label: '나만의 레시피북' }]"
       title="나만의 레시피북"
-      lead="다시 꺼내 굽고 싶은 순간을 모았어요."
     />
 
     <div class="book__tabs" role="group" aria-label="레시피북 보기">

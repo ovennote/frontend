@@ -14,7 +14,7 @@ defineProps({
 
 <template>
   <main class="page">
-    <PageHeading :title="title" lead="실패도 성공도, 다음 베이킹의 좋은 힌트가 돼요." />
+    <PageHeading :title="title" />
 
     <div class="auth">
       <AuthWelcome class="auth__welcome" :character="character" />

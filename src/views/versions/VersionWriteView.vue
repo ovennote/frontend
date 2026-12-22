@@ -24,7 +24,6 @@ import { versionsApi } from '@/api/versions'
 import { recipesApi } from '@/api/recipes'
 import { weatherApi } from '@/api/weather'
 import { useAuthStore } from '@/stores/auth'
-import { AI_PHOTO_COUNT } from '@/utils/analysis'
 import { parseApiError } from '@/utils/apiErrors'
 import { applySuggestion, chatMemo, chatSessionIdFrom, isSuggestionApplied } from '@/utils/chatDraft'
 import { forkStartNote } from '@/utils/fork'
@@ -479,7 +478,7 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
 
     <template v-else-if="page">
       <div class="top">
-        <PageHeading :crumbs="crumbs" :title="title" lead="잘된 점도, 아쉬운 점도 다음 시도의 힌트가 돼요." />
+        <PageHeading :crumbs="crumbs" :title="title" />
 
         <!-- Figma: Stepper (1 레시피 · 2 굽기와 환경 · 3 결과 남기기) -->
         <ol class="stepper" aria-label="기록 단계">
@@ -658,7 +657,6 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
           <section v-else class="card" aria-labelledby="step3-title">
             <div>
               <h2 id="step3-title" class="card__title">이번 베이킹은 어땠나요?</h2>
-              <p class="note">증상과 결과를 함께 남겨주세요.</p>
             </div>
 
             <fieldset class="group">
@@ -699,7 +697,6 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
                 v-model="form.additionalInfo"
                 as="textarea"
                 label="추가 정보 · 선택"
-                hint="AI가 되물은 질문에 답한 내용이 여기에 쌓여요. 직접 고쳐도 돼요."
                 :maxlength="VERSION_TEXT_MAX"
               />
             </div>
@@ -755,7 +752,7 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
                 />
               </div>
               <p v-if="errors.images" class="field-error" role="alert">{{ errors.images }}</p>
-              <p v-else class="note">JPG, PNG · 한 장에 10MB까지. 앞의 {{ AI_PHOTO_COUNT }}장은 AI 분석 때 함께 봐요.</p>
+              <p v-else class="note">JPG, PNG · 한 장에 10MB까지</p>
             </fieldset>
 
             <fieldset class="group">
@@ -782,7 +779,6 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
           <div class="action-bar">
             <PillButton v-if="step === 1" variant="surface" :arrow="false" @click="onExit">나가기</PillButton>
             <PillButton v-else variant="surface" :arrow="false" @click="goTo(step - 1)">이전</PillButton>
-            <p v-if="step === 3" class="action-bar__hint">사진은 선택, 증상과 결과 메모는 필수예요.</p>
             <PillButton v-if="step < 3" type="submit">다음</PillButton>
             <PillButton v-else type="submit" :loading="saving" :disabled="uploading">
               {{ isEdit ? '고친 내용 저장' : '기록 저장하기' }}
@@ -1365,13 +1361,6 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
   box-shadow: 0 -6px 18px rgb(66 41 25 / 6%);
 }
 
-.action-bar__hint {
-  flex: 1;
-  margin: 0;
-  color: var(--color-muted);
-  font-size: var(--text-body);
-}
-
 /* ---- 옆 카드 */
 .side-note {
   gap: 12px;
@@ -1641,10 +1630,6 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
     padding: 0 8px;
     font-size: 13px;
     white-space: nowrap;
-  }
-
-  .action-bar__hint {
-    display: none;
   }
 
   .action-bar > :last-child {

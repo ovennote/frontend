@@ -4,10 +4,6 @@ import {
   analysisParagraph,
   analysisErrorMessage,
   cleanAnswers,
-  AI_PHOTO_COUNT,
-  analysisPhotos,
-  evidenceLines,
-  requestPhotoHint,
   existingAnalysisFrom,
   panelState,
   recommendationCards,
@@ -54,22 +50,6 @@ describe('panelState', () => {
     expect(panelState({ isMine: false, analysis: {} })).toBe('result')
     expect(panelState({ isMine: false })).toBe('hidden')
     expect(panelState({ isMine: false, questions: ['q'] })).toBe('hidden')
-  })
-})
-
-describe('evidenceLines', () => {
-  it('증상·참고자료·추정 안내 순서', () => {
-    const version = { symptoms: [{ name: '너무 퍼짐' }, { name: '딱딱함' }] }
-    const analysis = { sources: [{ id: 'R1', title: '쿠키가 퍼지는 이유…' }], isGuess: true }
-    expect(evidenceLines(version, analysis)).toEqual([
-      '기록에 남긴 증상: 너무 퍼짐, 딱딱함',
-      '참고자료: 쿠키가 퍼지는 이유…',
-      '기록만으로는 원인을 좁히기 어려워 추정한 결과예요.',
-    ])
-  })
-
-  it('비어 있으면 빈 목록', () => {
-    expect(evidenceLines({ symptoms: [] }, { sources: [] })).toEqual([])
   })
 })
 
@@ -130,36 +110,6 @@ describe('recommendationCards', () => {
     expect(recommendationCards(null)).toEqual([])
     expect(recommendationCards({})).toEqual([])
     expect(recommendationCards({ recommendations: 'x' })).toEqual([])
-  })
-})
-
-describe('AI가 함께 본 사진 (OVENOTE-93)', () => {
-  const photo = (imageId) => ({ imageId, url: `/media/p${imageId}.jpg` })
-
-  it('모양이 맞는 사진만', () => {
-    expect(analysisPhotos({ photos: [photo(1), { imageId: '2', url: 'x' }, { imageId: 3, url: '' }, null] })).toEqual([
-      photo(1),
-    ])
-    expect(analysisPhotos({})).toEqual([])
-    expect(analysisPhotos(null)).toEqual([])
-  })
-
-  it('판단 근거에 사진 줄은 증상 다음', () => {
-    const version = { symptoms: [{ name: '피에 없음' }] }
-    const analysis = { photos: [photo(1), photo(2)], sources: [{ id: 'R1', title: '마카로나주' }] }
-    expect(evidenceLines(version, analysis)).toEqual([
-      '기록에 남긴 증상: 피에 없음',
-      '완성 사진 2장도 함께 봤어요.',
-      '참고자료: 마카로나주',
-    ])
-  })
-
-  it('분석 요청 전 안내는 앞 2장까지만 센다', () => {
-    expect(AI_PHOTO_COUNT).toBe(2)
-    expect(requestPhotoHint({ images: [photo(1)] })).toBe('완성 사진 1장도 함께 살펴봐요.')
-    expect(requestPhotoHint({ images: [photo(1), photo(2), photo(3)] })).toBe('완성 사진 2장도 함께 살펴봐요.')
-    expect(requestPhotoHint({ images: [] })).toContain('올려 두면')
-    expect(requestPhotoHint({})).toContain('올려 두면')
   })
 })
 

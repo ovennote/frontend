@@ -128,7 +128,6 @@ async function onSubmit() {
     <PageHeading
       :crumbs="[{ label: '나의 연구실', to: { name: 'lab' } }, { label: '내 베이킹 프로필' }]"
       title="내 베이킹 프로필"
-      lead="오븐도 취향도, 나에게 맞게 바꿔요."
     />
 
     <p v-if="loading" class="status" role="status">불러오는 중이에요…</p>
@@ -202,7 +201,6 @@ async function onSubmit() {
           @input="errors.memo = ''"
         />
 
-        <p class="note">저장한 오븐 메모는 AI 분석에 자동 반영됩니다.</p>
         <p v-if="formMessage" class="error" role="alert">{{ formMessage }}</p>
         <p v-if="savedMessage" class="saved" role="status">{{ savedMessage }}</p>
 
@@ -311,7 +309,6 @@ async function onSubmit() {
   color: var(--color-muted);
 }
 
-.note,
 .error,
 .saved,
 .status {
