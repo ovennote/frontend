@@ -22,6 +22,9 @@ export const usersApi = {
   saveMyOven: ({ ovenType, tempOffset, memo }) =>
     client.put('/users/me/oven/', { ovenType, tempOffset, memo }).then((r) => r.data),
 
+  // 회원 탈퇴(OVENOTE-176): 본인 확인용 비밀번호를 본문에 담아 보낸다. 성공하면 204
+  withdraw: (password) => client.delete('/users/me/', { data: { password } }),
+
   // 남의 프로필 { userId, nickname, profileImageUrl, bio, followerCount, followingCount, pageCount, isFollowing }
   getProfile: (userId) => client.get(`/users/${userId}/`).then((r) => r.data),
 

@@ -1,4 +1,4 @@
-<!-- 내 베이킹 프로필: 내 정보·오븐 설정 수정, 로그아웃. Figma: v2 · profile / 내 베이킹 프로필 (1440 · 390)
+<!-- 내 베이킹 프로필: 내 정보·오븐 설정 수정, 로그아웃, 회원 탈퇴(OVENOTE-176). Figma: v2 · profile / 내 베이킹 프로필 (1440 · 390)
      오븐 항목은 온보딩과 같이 docs 기준(오븐 종류 · 온도 차이 · 메모). -->
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
@@ -6,6 +6,7 @@ import { useRouter } from 'vue-router'
 
 import cookieSaved from '@/assets/images/characters/cookie/saved.png'
 import LogoutButton from '@/components/auth/LogoutButton.vue'
+import WithdrawCard from '@/components/auth/WithdrawCard.vue'
 import BaseField from '@/components/common/BaseField.vue'
 import NoteCard from '@/components/common/NoteCard.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
@@ -134,79 +135,82 @@ async function onSubmit() {
     <p v-else-if="loadError" class="error" role="alert">{{ loadError }}</p>
 
     <div v-else class="columns">
-      <NoteCard class="columns__main" tag="form" title="프로필과 환경 설정" novalidate @submit.prevent="onSubmit">
-        <div class="photo">
-          <span class="photo__label" id="photo-label">프로필 사진</span>
-          <div class="photo__row">
-            <span class="photo__avatar" aria-hidden="true">
-              <img v-if="avatarUrl" :src="avatarUrl" alt="" />
-              <span v-else>{{ avatarInitial }}</span>
-            </span>
-            <label class="photo__pick">
-              사진 선택
-              <input
-                class="visually-hidden"
-                type="file"
-                :accept="PROFILE_IMAGE_TYPES.join(',')"
-                aria-labelledby="photo-label"
-                :aria-describedby="errors.profileImage ? 'photo-msg' : undefined"
-                @change="onPhotoChange"
-              />
-            </label>
-            <span class="photo__hint">{{ photoFile ? '저장하면 바뀌어요' : 'JPG·PNG·WEBP, 5MB 이하' }}</span>
+      <div class="columns__main">
+        <NoteCard tag="form" title="프로필과 환경 설정" novalidate @submit.prevent="onSubmit">
+          <div class="photo">
+            <span class="photo__label" id="photo-label">프로필 사진</span>
+            <div class="photo__row">
+              <span class="photo__avatar" aria-hidden="true">
+                <img v-if="avatarUrl" :src="avatarUrl" alt="" />
+                <span v-else>{{ avatarInitial }}</span>
+              </span>
+              <label class="photo__pick">
+                사진 선택
+                <input
+                  class="visually-hidden"
+                  type="file"
+                  :accept="PROFILE_IMAGE_TYPES.join(',')"
+                  aria-labelledby="photo-label"
+                  :aria-describedby="errors.profileImage ? 'photo-msg' : undefined"
+                  @change="onPhotoChange"
+                />
+              </label>
+              <span class="photo__hint">{{ photoFile ? '저장하면 바뀌어요' : 'JPG·PNG·WEBP, 5MB 이하' }}</span>
+            </div>
+            <p v-if="errors.profileImage" id="photo-msg" class="error" role="alert">{{ errors.profileImage }}</p>
           </div>
-          <p v-if="errors.profileImage" id="photo-msg" class="error" role="alert">{{ errors.profileImage }}</p>
-        </div>
 
-        <BaseField
-          v-model="form.nickname"
-          label="닉네임"
-          required
-          :error="errors.nickname"
-          autocomplete="nickname"
-          :maxlength="20"
-          @input="errors.nickname = ''"
-        />
-        <BaseField
-          v-model="form.bio"
-          label="한 줄 소개"
-          :error="errors.bio"
-          placeholder="어떤 베이킹을 하고 있는지 적어 주세요"
-          :maxlength="BIO_MAX"
-          @input="errors.bio = ''"
-        />
-        <BaseField
-          v-model="form.ovenType"
-          as="select"
-          label="오븐 종류"
-          :options="ovenTypeOptions"
-          :error="errors.ovenType"
-          @change="errors.ovenType = ''"
-        />
-        <BaseField
-          v-model="form.tempOffset"
-          label="온도 차이 (℃)"
-          :error="errors.tempOffset"
-          inputmode="numeric"
-          placeholder="예: 10"
-          hint="표기 온도보다 실제가 몇 ℃ 높은지 적어요. 낮으면 -를 붙여요."
-          @input="errors.tempOffset = ''"
-        />
-        <BaseField
-          v-model="form.memo"
-          label="오븐 성향 메모"
-          :error="errors.memo"
-          placeholder="표기보다 10℃ 높고, 뒤쪽이 더 잘 타요"
-          :maxlength="OVEN_MEMO_MAX"
-          @input="errors.memo = ''"
-        />
+          <BaseField
+            v-model="form.nickname"
+            label="닉네임"
+            required
+            :error="errors.nickname"
+            autocomplete="nickname"
+            :maxlength="20"
+            @input="errors.nickname = ''"
+          />
+          <BaseField
+            v-model="form.bio"
+            label="한 줄 소개"
+            :error="errors.bio"
+            placeholder="어떤 베이킹을 하고 있는지 적어 주세요"
+            :maxlength="BIO_MAX"
+            @input="errors.bio = ''"
+          />
+          <BaseField
+            v-model="form.ovenType"
+            as="select"
+            label="오븐 종류"
+            :options="ovenTypeOptions"
+            :error="errors.ovenType"
+            @change="errors.ovenType = ''"
+          />
+          <BaseField
+            v-model="form.tempOffset"
+            label="온도 차이 (℃)"
+            :error="errors.tempOffset"
+            inputmode="numeric"
+            placeholder="예: 10"
+            hint="표기 온도보다 실제가 몇 ℃ 높은지 적어요. 낮으면 -를 붙여요."
+            @input="errors.tempOffset = ''"
+          />
+          <BaseField
+            v-model="form.memo"
+            label="오븐 성향 메모"
+            :error="errors.memo"
+            placeholder="표기보다 10℃ 높고, 뒤쪽이 더 잘 타요"
+            :maxlength="OVEN_MEMO_MAX"
+            @input="errors.memo = ''"
+          />
 
-        <p v-if="formMessage" class="error" role="alert">{{ formMessage }}</p>
-        <p v-if="savedMessage" class="saved" role="status">{{ savedMessage }}</p>
+          <p v-if="formMessage" class="error" role="alert">{{ formMessage }}</p>
+          <p v-if="savedMessage" class="saved" role="status">{{ savedMessage }}</p>
 
-        <PillButton type="submit" :loading="saving">변경사항 저장</PillButton>
-        <LogoutButton />
-      </NoteCard>
+          <PillButton type="submit" :loading="saving">변경사항 저장</PillButton>
+          <LogoutButton />
+        </NoteCard>
+        <WithdrawCard />
+      </div>
 
       <NoteCard class="columns__side" title="나의 베이킹">
         <img class="side__character" :src="cookieSaved" alt="저장을 마친 쿠키" />
@@ -239,6 +243,10 @@ async function onSubmit() {
 
 .columns__main {
   flex: 760 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+  min-width: 0;
 }
 
 .columns__side {
