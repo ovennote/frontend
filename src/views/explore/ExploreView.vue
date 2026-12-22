@@ -7,7 +7,6 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import cookieNoResults from '@/assets/images/characters/cookie/no-results.png'
-import cookieWelcome from '@/assets/images/characters/cookie/welcome.png'
 import LineIcon from '@/components/common/LineIcon.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
@@ -72,7 +71,6 @@ const hint = computed(() =>
     hasSymptoms: symptomNames.value.length > 0,
   }),
 )
-const scopeLabel = computed(() => FEED_SCOPES.find((s) => s.value === state.value.type)?.label ?? '')
 const filtered = computed(() =>
   Boolean(category.value || state.value.menuId || state.value.symptoms.length || state.value.q),
 )
@@ -251,9 +249,7 @@ onMounted(async () => {
 <template>
   <main class="explore">
     <PageHeading
-      :eyebrow="`OVENOTE · 레시피 탐색 · ${scopeLabel}`"
       title="다른 오븐의 작은 시도들"
-      lead="바꾼 점과 결과를 보며, 다음 베이킹의 힌트를 찾아요."
     />
 
     <form class="search" role="search" @submit.prevent="onSearch">
@@ -475,11 +471,6 @@ onMounted(async () => {
             </article>
           </li>
         </ul>
-
-        <aside class="guide">
-          <img class="guide__character" :src="cookieWelcome" alt="" />
-          <p class="guide__text">작은 변화 하나도 좋은 힌트가 돼요.<br />궁금한 기록을 열어 과정을 살펴보세요.</p>
-        </aside>
 
         <PillButton
           v-if="items.length < total"
@@ -967,26 +958,6 @@ onMounted(async () => {
 }
 
 /* Figma Compact guidance: 쿠키 캐릭터 48 + 안내 두 줄 */
-.guide {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px;
-  border-radius: var(--radius-20);
-  background: var(--color-sage);
-}
-
-.guide__character {
-  width: 48px;
-  height: auto;
-  flex: none;
-}
-
-.guide__text {
-  margin: 0;
-  font-size: var(--text-label);
-  line-height: var(--leading-body);
-}
 
 .empty {
   display: flex;

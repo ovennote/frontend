@@ -35,7 +35,6 @@ onMounted(load)
     <header class="recommend__header">
       <div>
         <h2 id="recommend-title" class="recommend__title">다음엔 이 레시피 어때요?</h2>
-        <p class="recommend__lead">최근 기록의 실패와 지금 실력에 맞춰 골랐어요. 기록이 쌓일수록 더 잘 맞아져요.</p>
       </div>
       <RouterLink class="recommend__more" :to="{ name: 'recipes' }">
         기본 레시피 전체 보기
@@ -98,13 +97,6 @@ onMounted(load)
   font-size: 20px;
   font-weight: 700;
   line-height: 1.35;
-}
-
-.recommend__lead {
-  margin: 6px 0 0;
-  font-size: var(--text-label);
-  line-height: var(--leading-body);
-  color: var(--color-muted);
 }
 
 .recommend__more {

@@ -27,7 +27,6 @@ import { recordRoute } from '@/utils/chatDraft'
 import {
   CHAT_CONTENT_MAX,
   CHAT_LEAVE_CONFIRM,
-  CHAT_NOTICE,
   CHAT_RESET_CONFIRM,
   CHAT_RESET_NOTICE,
   QUICK_PROMPTS,
@@ -59,7 +58,7 @@ const refPicked = ref(false) // 기록 화면에서 골라 온 버전이면 true
 const refLoading = ref(false)
 
 const sessionId = ref(null) // 첫 질문을 보낼 때 만든다
-const messages = ref([]) // [{ key, role, content, sources, pending }]
+const messages = ref([]) // [{ key, role, content, pending }]
 const draft = ref('')
 const draftError = ref('')
 const sendError = ref('')
@@ -239,8 +238,8 @@ async function send() {
   notice.value = ''
   draft.value = ''
 
-  messages.value.push({ key: `u${++keySeq}`, role: 'user', content, sources: [] })
-  messages.value.push({ key: `a${++keySeq}`, role: 'assistant', content: '', sources: [], pending: true })
+  messages.value.push({ key: `u${++keySeq}`, role: 'user', content })
+  messages.value.push({ key: `a${++keySeq}`, role: 'assistant', content: '', pending: true })
   const asked = messages.value.at(-2)
   const reply = messages.value.at(-1)
   scrollToLatest({ force: true, smooth: true }) // 내가 보낸 글은 늘 보이게
@@ -251,7 +250,7 @@ async function send() {
       const session = await chatApi.createSession(refVersion.value?.versionId ?? null)
       sessionId.value = session.sessionId
     }
-    const meta = await chatApi.sendMessage(sessionId.value, content, {
+    await chatApi.sendMessage(sessionId.value, content, {
       signal: controller.signal,
       onDelta: (text) => {
         reply.content += text
@@ -259,7 +258,6 @@ async function send() {
       },
     })
     reply.pending = false
-    reply.sources = meta.sources ?? []
     scrollToLatest()
   } catch (err) {
     if (err?.name === 'AbortError') return
@@ -347,7 +345,6 @@ onBeforeUnmount(() => {
     <PageHeading
       :crumbs="[{ label: '나의 연구실', to: { name: 'lab' } }, { label: '몽실이와 함께 굽는 시간' }]"
       title="몽실이와 함께 굽는 시간"
-      lead="만드는 중 궁금한 것도, 다음 실험의 방향도 함께 이야기해요."
     />
 
     <p v-if="loading" class="status" role="status">불러오는 중이에요…</p>
@@ -385,7 +382,6 @@ onBeforeUnmount(() => {
               </PillButton>
             </div>
           </div>
-          <p class="keep__hint">기록하기를 누르면 대화를 저장하고, 몽실이가 고른 바꿔 볼 값을 기록 화면에 함께 보여 줘요.</p>
           <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
         </div>
 
@@ -431,9 +427,6 @@ onBeforeUnmount(() => {
                   <p v-else class="msg__bubble" :class="{ 'msg__bubble--streaming': message.pending }">
                     <span class="visually-hidden">몽실이: </span>{{ message.content }}
                   </p>
-                  <ul v-if="message.sources.length" class="sources" aria-label="참고한 자료">
-                    <li v-for="source in message.sources" :key="source.id" class="sources__item">{{ source.title }}</li>
-                  </ul>
                 </div>
               </template>
             </li>
@@ -509,7 +502,6 @@ onBeforeUnmount(() => {
             <template v-for="(line, i) in refLines" :key="line"><br v-if="i" />{{ line }}</template>
           </p>
           <p v-else-if="selectedPageId" class="side__muted">이 페이지에는 아직 기록이 없어요.</p>
-          <p v-else class="side__muted">페이지를 고르면 최근 기록을 함께 참고해요.</p>
         </div>
 
         <h3 class="side__title">나의 오븐 메모</h3>
@@ -520,8 +512,6 @@ onBeforeUnmount(() => {
           아직 오븐 메모가 없어요.
           <RouterLink class="side__link" :to="{ name: 'profile' }">오븐 메모 적기</RouterLink>
         </p>
-
-        <p class="side__notice">{{ CHAT_NOTICE }}</p>
       </NoteCard>
     </div>
   </main>
@@ -755,23 +745,6 @@ onBeforeUnmount(() => {
   outline-offset: 2px;
 }
 
-
-.sources {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.sources__item {
-  padding: 4px 10px;
-  border-radius: var(--radius-pill);
-  background: var(--color-sage);
-  font-size: var(--text-small);
-}
-
 /* 나가면 초기화 안내 + 저장 (OVENOTE-163) */
 .keep {
   display: flex;
@@ -834,14 +807,6 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
-}
-
-.keep__hint {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: var(--text-small);
-  line-height: 1.5;
-  word-break: keep-all;
 }
 
 .keep__save {
@@ -975,7 +940,6 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-
 .side__block {
   width: 100%;
 }
@@ -1003,13 +967,6 @@ onBeforeUnmount(() => {
 .side__link {
   color: var(--color-primary);
   font-weight: 700;
-}
-
-.side__notice {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: var(--text-small);
-  line-height: 1.55;
 }
 
 .status,

@@ -102,7 +102,6 @@ onMounted(() => {
           <LineIcon name="search" :size="24" />
           나와 비슷한 실패
         </h2>
-        <p class="similar__lead">같은 메뉴에서 증상이 비슷했던 다른 베이커의 공개 기록을 찾아봐요.</p>
       </div>
       <div class="similar__controls">
         <label class="check">
@@ -201,13 +200,6 @@ onMounted(() => {
 
 .similar__title .line-icon {
   color: var(--color-primary);
-}
-
-.similar__lead {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
 }
 
 .similar__controls {

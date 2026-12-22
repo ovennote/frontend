@@ -64,7 +64,7 @@ onMounted(load)
 
 <template>
   <main class="lab">
-    <PageHeading eyebrow="MY LAB" title="나의 연구실" lead="같은 메뉴의 시도를 페이지 하나에 모아 두고, 버전마다 바뀐 점을 기록해요." />
+    <PageHeading title="나의 연구실" />
 
     <section class="banner" aria-labelledby="banner-title">
       <div class="banner__copy">

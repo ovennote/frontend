@@ -19,7 +19,6 @@ defineEmits(['submit'])
     <slot name="actions" />
     <p v-if="message" class="card__error" role="alert">{{ message }}</p>
     <RouterLink class="card__switch" :to="switchTo">{{ switchText }}</RouterLink>
-    <p class="card__note">입력 오류는 해당 항목 아래에 표시됩니다.</p>
   </form>
 </template>
 
@@ -61,9 +60,4 @@ defineEmits(['submit'])
   text-decoration: underline;
 }
 
-.card__note {
-  margin: 0;
-  font-size: var(--text-small);
-  line-height: var(--leading-body);
-}
 </style>

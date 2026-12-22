@@ -71,10 +71,8 @@ function startWithRecipe() {
 
     <template v-else-if="recipe">
       <PageHeading
-        eyebrow="RECIPE NOTE · 기본 레시피"
         :crumbs="crumbs"
         :title="recipe.title"
-        :lead="`출처 · ${recipeSource(recipe)}`"
       />
 
       <section class="summary" aria-label="레시피 요약">
@@ -108,9 +106,6 @@ function startWithRecipe() {
             <LineIcon name="arrow-left" :size="18" /> 다른 레시피 보기
           </RouterLink>
         </div>
-        <p class="summary__note">
-          시작하면 새 베이킹 페이지의 ver.1 기록에 재료·과정·굽기 조건이 미리 채워지고, 페이지에 이 레시피가 출처로 남아요.
-        </p>
       </section>
 
       <div class="columns">
@@ -213,7 +208,6 @@ function startWithRecipe() {
   gap: 12px 20px;
 }
 
-.summary__note,
 .muted {
   margin: 0;
   font-size: var(--text-small);

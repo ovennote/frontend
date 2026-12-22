@@ -29,7 +29,7 @@ export function statCards(stats, overview) {
       key: 'overcome',
       label: '극복 완료',
       value: s.overcomeCount ?? 0,
-      note: s.overcomeCount ? '작은 변화가 만든 성공' : '별 5개를 받으면 극복이에요',
+      note: s.overcomeCount ? '' : '별 5개를 받으면 극복이에요',
     },
   ]
 }
@@ -211,11 +211,10 @@ export function changeRows(changes) {
   }))
 }
 
-// 한 번에 하나만 바꿨는지 보는 문구 (한 번에 하나씩 바꾸기가 서비스의 핵심 습관)
+// '자주 바꾼 조건' 칸이 비었을 때 문구. 비교한 기록이 있으면 문구 없음 (OVENOTE-174)
 export function changeHint(changes) {
   const compared = changes?.comparedCount ?? 0
-  if (!compared) return '같은 노트에 기록이 2개 이상 쌓이면, 무엇을 주로 바꿨는지 보여 드려요.'
-  return '한 번에 한 가지씩 바꾸면 무엇이 효과가 있었는지 알기 쉬워요.'
+  return compared ? '' : '아직 비교할 기록이 없어요.'
 }
 
 // 받은 반응 숫자 줄

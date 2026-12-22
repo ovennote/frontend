@@ -173,7 +173,6 @@ function onCancel() {
     <PageHeading
       :crumbs="[{ label: '나의 연구실', to: { name: 'lab' } }, { label: '새로운 베이킹 페이지' }]"
       title="새로운 베이킹 페이지"
-      lead="같은 메뉴의 시도를 하나의 노트로 모아보세요."
     />
 
     <p v-if="loading" class="status" role="status">불러오는 중이에요…</p>

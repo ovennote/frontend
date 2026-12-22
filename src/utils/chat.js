@@ -10,8 +10,6 @@ export const QUICK_PROMPTS = [
   { label: '다음 단계 확인', text: '지금 다음 단계로 넘어가도 될까요? ' },
 ]
 
-export const CHAT_NOTICE = '답변은 입력한 기록을 참고한 제안입니다. 반죽과 굽는 상태를 직접 확인해 주세요.'
-
 // SSE 글 덩어리를 이벤트로 나눈다. 아직 덜 온 마지막 덩어리는 rest로 돌려줘 다음 조각과 이어 붙인다
 export function parseSse(buffer) {
   const blocks = buffer.replace(/\r\n/g, '\n').split('\n\n')

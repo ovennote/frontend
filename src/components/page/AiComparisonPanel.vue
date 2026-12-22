@@ -88,9 +88,6 @@ watch(
             {{ comparison.isPublic ? '공개' : '나만 보기' }}
           </TagPill>
         </p>
-        <p v-else class="ai-compare__lead">
-          모든 버전을 한 번에 살펴보고, 어떤 변화가 효과 있었는지 알려 드려요.
-        </p>
       </div>
     </header>
 
@@ -112,7 +109,7 @@ watch(
       <PillButton @click="request">{{ comparison ? '새 버전까지 다시 비교' : 'AI 비교 분석 받기' }}</PillButton>
     </div>
 
-    <p v-if="requesting" class="status" role="status">몽실이가 버전들을 비교하고 있어요… 10초쯤 걸려요.</p>
+    <p v-if="requesting" class="status" role="status">몽실이가 버전들을 비교하고 있어요…</p>
     <p v-if="notice" class="status" role="status">{{ notice }}</p>
     <p v-if="message" class="status status--error" role="alert">{{ message }}</p>
 
@@ -127,12 +124,8 @@ watch(
         </li>
       </ul>
 
-      <footer class="ai-compare__foot">
-        <p class="ai-compare__hint">
-          AI가 기록을 바탕으로 정리한 내용이에요. 여러 값을 함께 바꾼 버전은 원인이 섞여 있을 수 있어요.
-          <template v-if="isOwner && !comparison.canRecompare">새 버전을 기록하면 다시 비교할 수 있어요.</template>
-        </p>
-        <label v-if="isOwner" class="check">
+      <footer v-if="isOwner" class="ai-compare__foot">
+        <label class="check">
           <input type="checkbox" :checked="comparison.isPublic" :disabled="savingVisibility" @change="toggleVisibility" />
           <span>다른 사람에게 결과 공개</span>
         </label>
@@ -321,14 +314,6 @@ watch(
   gap: 8px 16px;
 }
 
-.ai-compare__hint {
-  flex: 1;
-  min-width: 240px;
-  margin: 0;
-  color: var(--color-muted);
-  font-size: var(--text-small);
-}
-
 @media (max-width: 1199px) {
   .ai-compare__sections {
     grid-template-columns: 1fr;
@@ -349,9 +334,5 @@ watch(
     font-size: 22px;
   }
 
-  .ai-compare__hint {
-    min-width: 0;
-    flex-basis: 100%;
-  }
 }
 </style>

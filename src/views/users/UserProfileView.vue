@@ -131,7 +131,6 @@ watch(() => route.params.userId, (id) => id && load(Number(id)), { immediate: tr
       <PageHeading
         :crumbs="[{ label: '레시피 탐색', to: { name: 'explore' } }, { label: '베이킹 프로필' }]"
         title="베이킹 프로필"
-        lead="다른 오븐의 작은 시도들을 둘러봐요."
       />
 
       <!-- Figma: v2 · profile '나의 베이킹' 카드를 가로로 편 형태 -->

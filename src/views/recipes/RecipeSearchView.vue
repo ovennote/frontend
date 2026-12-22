@@ -135,7 +135,6 @@ onMounted(async () => {
     <PageHeading
       :crumbs="[{ label: '레시피 탐색', to: { name: 'explore' } }, { label: '기본 레시피' }]"
       title="어떤 레시피로 시작할까요?"
-      lead="팀이 모은 기본 레시피를 살펴보고, 마음에 드는 레시피로 새 베이킹 페이지를 시작해요."
     />
 
     <form class="search" role="search" @submit.prevent="onSearch">

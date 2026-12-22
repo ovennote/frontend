@@ -33,7 +33,6 @@ const bars = computed(() => ratingBars(props.ratings))
         </RouterLink>
       </li>
     </ol>
-    <p class="caption">버전마다 남긴 별점(1~5)이에요. 별 5개를 받으면 극복 완료! 막대를 누르면 그 기록으로 가요.</p>
   </div>
 </template>
 
@@ -108,14 +107,6 @@ const bars = computed(() => ratingBars(props.ratings))
   font-size: var(--text-label);
   line-height: 20px;
   color: var(--color-muted);
-}
-
-.caption {
-  margin: 0;
-  font-size: var(--text-small);
-  line-height: 1.5;
-  color: var(--color-muted);
-  word-break: keep-all;
 }
 
 @media (max-width: 767px) {

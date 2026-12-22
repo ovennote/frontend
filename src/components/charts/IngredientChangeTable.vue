@@ -35,11 +35,6 @@ const table = computed(() => ingredientTable(props.changes, props.limit))
           </tbody>
         </table>
       </div>
-      <p class="caption">
-        괄호 안은 바로 앞 버전과 비교한 변화예요.<template v-if="table.hidden">
-          최근 {{ table.columns.length }}개 버전만 보여 줘요.</template
-        >
-      </p>
     </template>
   </div>
 </template>
