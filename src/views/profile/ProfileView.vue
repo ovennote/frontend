@@ -284,23 +284,21 @@ async function onSubmit() {
 }
 
 /* Desktop: 설정 760 · 나의 베이킹 416, 간격 24 */
+/* 760·416은 그리드로 나눈다. flex 비율(760 1 0)은 카드 안쪽 여백이 비율 밖에서 더해져 745·431이 됐다 */
 .columns {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 760fr) minmax(0, 416fr);
   gap: var(--space-24);
-  align-items: flex-start;
+  align-items: start;
 }
 
 .columns__main {
-  flex: 760 1 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-24);
   min-width: 0;
 }
 
-.columns__side {
-  flex: 416 1 0;
-}
 
 /* Figma Field / 프로필 사진 (712×84): 라벨 + 사진 줄 */
 .photo {
@@ -428,13 +426,7 @@ async function onSubmit() {
 /* Tablet 768–1199: 1열 */
 @media (max-width: 1199px) {
   .columns {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .columns__main,
-  .columns__side {
-    flex: none;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

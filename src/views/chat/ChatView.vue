@@ -528,19 +528,15 @@ onBeforeUnmount(() => {
 }
 
 /* Desktop: 대화 760 · 참고 기록 416, 간격 24 */
+/* 760·416은 그리드로 나눈다. flex 비율(760 1 0)은 카드 안쪽 여백이 비율 밖에서 더해져 745·431이 됐다 */
 .columns {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 760fr) minmax(0, 416fr);
   gap: var(--space-24);
-  align-items: flex-start;
+  align-items: start;
 }
 
-.columns__main {
-  flex: 760 1 0;
-}
 
-.columns__side {
-  flex: 416 1 0;
-}
 
 /* 메신저형 대화창 (OVENOTE-160): 정해진 높이 안에서만 스크롤 */
 .chat {
@@ -991,8 +987,7 @@ onBeforeUnmount(() => {
 /* Tablet 이하: 한 줄로 쌓는다 (Figma 390: 대화 → 참고 기록, 내 베이킹 프로필과 같은 기준) */
 @media (max-width: 1199px) {
   .columns {
-    flex-direction: column;
-    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
