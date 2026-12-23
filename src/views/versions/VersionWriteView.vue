@@ -42,9 +42,11 @@ import {
   formatBake,
   formatEnvironment,
   fromVersion,
+  hasOtherSymptom,
   mapVersionErrors,
   nextVersionNo,
   ordinal,
+  resultPlaceholder,
   toVersionPayload,
   validateImageFile,
   validateStep,
@@ -241,8 +243,10 @@ async function focusFirstError() {
   document.querySelector('.write-form [aria-invalid="true"]')?.focus()
 }
 
+const otherSymptomSelected = computed(() => hasOtherSymptom(symptoms.value, form.symptomIds))
+
 function checkStep(no) {
-  const result = validateStep(no, form)
+  const result = validateStep(no, form, { otherSelected: otherSymptomSelected.value })
   Object.assign(errors, result)
   return !hasErrors(result)
 }
@@ -686,7 +690,7 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
               as="textarea"
               label="결과 메모"
               required
-              placeholder="단맛은 좋아졌지만, 쿠키가 생각보다 많이 퍼졌어요."
+              :placeholder="resultPlaceholder(otherSymptomSelected)"
               :maxlength="VERSION_TEXT_MAX"
               :error="errors.symptomText"
               @input="errors.symptomText = ''"
