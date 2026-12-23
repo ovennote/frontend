@@ -485,19 +485,15 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
 }
 
 /* Desktop: 개요 760 · 다음 변화 416, 간격 24 */
+/* 760·416은 그리드로 나눈다. flex 비율(760 1 0)은 카드 안쪽 여백이 비율 밖에서 더해져 745·431이 됐다 */
 .columns {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 760fr) minmax(0, 416fr);
   gap: var(--space-24);
-  align-items: flex-start;
+  align-items: start;
 }
 
-.columns__main {
-  flex: 760 1 0;
-}
 
-.columns__side {
-  flex: 416 1 0;
-}
 
 .overview {
   display: flex;
@@ -780,13 +776,7 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
 
 @media (max-width: 1199px) {
   .columns {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .columns__main,
-  .columns__side {
-    flex: none;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
