@@ -35,33 +35,20 @@ defineProps({
   padding: 32px var(--gutter) 40px;
 }
 
-/* Desktop: 환영 570 · 폼 582, 간격 48 */
+/* Desktop: 환영 570 · 폼 582, 간격 48.
+   flex 비율(570 1 0)로 나누면 환영 영역의 안쪽 여백 48px이 비율 밖에서 먼저 더해져
+   594 · 558이 됐다. 그리드 칸은 여백을 칸 안에 포함하므로 Figma 폭 그대로 나뉜다 */
 .auth {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 570fr) minmax(0, 582fr);
   gap: var(--space-48);
-  align-items: flex-start;
-}
-
-.auth__welcome {
-  flex: 570 1 0;
-  min-width: 0;
-}
-
-.auth__form {
-  flex: 582 1 0;
-  min-width: 0;
+  align-items: start;
 }
 
 /* Tablet 768–1199: 폼과 상세 정보는 1열 전환 (디자인 가이드) */
 @media (max-width: 1199px) {
   .auth {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .auth__welcome,
-  .auth__form {
-    flex: none;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>
