@@ -156,8 +156,22 @@ export function filledIngredients(ingredients) {
   return ingredients.filter((i) => i.name.trim() || toText(i.amount).trim() || i.unit.trim())
 }
 
+// 증상 태그 '기타' (OVENOTE-178): 목록에 없는 증상. 고르면 결과 메모에 어떤 증상인지 적게 한다
+export const OTHER_SYMPTOM = '기타'
+const RESULT_PLACEHOLDER = '단맛은 좋아졌지만, 쿠키가 생각보다 많이 퍼졌어요.'
+const OTHER_RESULT_PLACEHOLDER = '목록에 없던 증상이 어떤 모습이었는지 적어 주세요. 예: 바닥이 젖은 것처럼 끈적했어요.'
+
+export function hasOtherSymptom(symptoms, selectedIds) {
+  return symptoms.some((s) => s.name === OTHER_SYMPTOM && selectedIds.includes(s.symptomId))
+}
+
+export function resultPlaceholder(otherSelected) {
+  return otherSelected ? OTHER_RESULT_PLACEHOLDER : RESULT_PLACEHOLDER
+}
+
 // 단계별 검사. 오류가 없으면 모든 값이 ''
-export function validateStep(step, form) {
+// otherSelected: 증상 태그 '기타'를 골랐는지 (결과 메모가 비었을 때 안내가 달라진다)
+export function validateStep(step, form, { otherSelected = false } = {}) {
   if (step === 1) {
     const items = filledIngredients(form.ingredients)
     let ingredients = ''
@@ -199,7 +213,9 @@ export function validateStep(step, form) {
   return {
     symptomIds: form.symptomIds.length ? '' : '증상 태그를 하나 이상 골라 주세요.',
     symptomText: !form.symptomText.trim()
-      ? '어떤 결과가 나왔는지 적어 주세요.'
+      ? otherSelected
+        ? "'기타'를 골랐다면 어떤 증상이었는지 적어 주세요."
+        : '어떤 결과가 나왔는지 적어 주세요.'
       : form.symptomText.trim().length > VERSION_TEXT_MAX
         ? `결과 메모는 ${VERSION_TEXT_MAX}자 이하로 적어 주세요.`
         : '',

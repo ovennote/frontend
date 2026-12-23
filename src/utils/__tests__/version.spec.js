@@ -10,10 +10,12 @@ import {
   formatEnvironment,
   formatRest,
   fromVersion,
+  hasOtherSymptom,
   mapVersionErrors,
   nextVersionNo,
   ordinal,
   parseNumber,
+  resultPlaceholder,
   stepLines,
   toVersionPayload,
   validateImageFile,
@@ -113,6 +115,21 @@ describe('version utils', () => {
     const empty = validateStep(3, filledForm({ symptomIds: [], symptomText: '  ' }))
     expect(empty.symptomIds).toBeTruthy()
     expect(empty.symptomText).toBeTruthy()
+  })
+
+  it("증상 '기타'를 고르면 결과 메모 안내가 달라진다 (OVENOTE-178)", () => {
+    const symptoms = [
+      { symptomId: 1, name: '피에 없음' },
+      { symptomId: 9, name: '기타' },
+    ]
+    expect(hasOtherSymptom(symptoms, [1])).toBe(false)
+    expect(hasOtherSymptom(symptoms, [1, 9])).toBe(true)
+    expect(resultPlaceholder(true)).toContain('목록에 없던 증상')
+    expect(resultPlaceholder(false)).not.toContain('목록에 없던 증상')
+
+    const form = filledForm({ symptomIds: [9], symptomText: '' })
+    expect(validateStep(3, form, { otherSelected: true }).symptomText).toBe("'기타'를 골랐다면 어떤 증상이었는지 적어 주세요.")
+    expect(validateStep(3, form).symptomText).toBe('어떤 결과가 나왔는지 적어 주세요.')
   })
 
   it('화면 값 → VersionRequest', () => {
