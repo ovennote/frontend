@@ -2,12 +2,12 @@
 import { fromVersion } from './version'
 
 export const RECIPE_SOURCE = {
-  seed: '팀 직접 입력',
+  seed: 'OVENOTE 제공',
   youtube: 'YouTube',
   themealdb: 'TheMealDB',
 }
 
-// 출처 표시(NF07): 'YouTube · 한세 HANSE' / '팀 직접 입력' / 'TheMealDB'
+// 출처 표시(NF07): 'YouTube · 한세 HANSE' / 'OVENOTE 제공' / 'TheMealDB'
 export function recipeSource(recipe) {
   if (!recipe) return ''
   const kind = RECIPE_SOURCE[recipe.sourceType] ?? recipe.sourceName ?? ''
@@ -57,7 +57,7 @@ export function fromRecipe(recipe) {
   }
 }
 
-// ver.1 작성 화면 안내: '기본 마카롱'(팀 직접 입력) 레시피에서 … 불러왔어요
+// ver.1 작성 화면 안내: '기본 마카롱'(OVENOTE 제공) 레시피에서 … 불러왔어요
 export function recipeStartNote(recipe) {
   if (!recipe) return ''
   return `‘${recipe.title}’(${recipeSource(recipe)}) 레시피에서 재료·과정·굽기 조건을 불러왔어요. 내 오븐에 맞게 고쳐 주세요.`

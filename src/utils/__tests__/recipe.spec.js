@@ -28,7 +28,7 @@ const seed = {
   ingredientCount: 4,
   stepCount: 6,
   sourceType: 'seed',
-  sourceName: '팀 직접 입력',
+  sourceName: 'OVENOTE 제공',
 }
 const youtube = { ...seed, recipeId: 7, title: '우유 마카롱', sourceType: 'youtube', sourceName: '한세 HANSE' }
 const meal = {
@@ -46,7 +46,7 @@ const meal = {
 describe('recipeSource', () => {
   it('YouTube는 채널명까지 보여 준다', () => {
     expect(recipeSource(youtube)).toBe('YouTube · 한세 HANSE')
-    expect(recipeSource(seed)).toBe('팀 직접 입력')
+    expect(recipeSource(seed)).toBe('OVENOTE 제공')
     expect(recipeSource(meal)).toBe('TheMealDB')
     expect(recipeSource(null)).toBe('')
   })
@@ -56,7 +56,7 @@ describe('recipeOptions', () => {
   it('맨 앞은 빈 노트로 시작', () => {
     expect(recipeOptions([seed, youtube])).toEqual([
       { value: '', label: '빈 노트로 시작' },
-      { value: '1', label: '기본 마카롱 · 팀 직접 입력' },
+      { value: '1', label: '기본 마카롱 · OVENOTE 제공' },
       { value: '7', label: '우유 마카롱 · YouTube · 한세 HANSE' },
     ])
   })
