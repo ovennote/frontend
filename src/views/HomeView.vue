@@ -467,8 +467,6 @@ watch(
   width: 96px;
   height: 92px;
   padding: 4px;
-  border-radius: var(--radius-12);
-  background: var(--color-cream);
   object-fit: contain;
 }
 
