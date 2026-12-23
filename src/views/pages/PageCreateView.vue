@@ -262,7 +262,6 @@ function onCancel() {
           <p v-if="recipeMeta(selectedRecipe)" class="recipe-preview__meta">{{ recipeMeta(selectedRecipe) }}</p>
           <p class="recipe-preview__source">
             출처 · {{ recipeSource(selectedRecipe) }}
-            <template v-if="!selectedRecipe.verified"> (팀 검수 전)</template>
           </p>
         </div>
 
