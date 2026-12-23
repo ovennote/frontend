@@ -12,6 +12,7 @@ import {
   fromVersion,
   hasOtherSymptom,
   mapVersionErrors,
+  memoField,
   nextVersionNo,
   ordinal,
   parseNumber,
@@ -132,6 +133,29 @@ describe('version utils', () => {
     expect(validateStep(3, form).symptomText).toBe('어떤 결과가 나왔는지 적어 주세요.')
   })
 
+  it('결과 3단계: 실패만 증상 태그 필수, 아쉬움은 메모 필수, 만족은 둘 다 선택 (OVENOTE-180)', () => {
+    const none = { symptomIds: [], symptomText: '' }
+    expect(validateStep(3, filledForm({ ...none, outcome: 'fail' }))).toMatchObject({
+      symptomIds: '증상 태그를 하나 이상 골라 주세요.', symptomText: '어떤 결과가 나왔는지 적어 주세요.',
+    })
+    expect(validateStep(3, filledForm({ ...none, outcome: 'partial' }))).toMatchObject({
+      symptomIds: '', symptomText: '어떤 점이 아쉬웠는지 적어 주세요.',
+    })
+    expect(validateStep(3, filledForm({ ...none, outcome: 'success' }))).toMatchObject({ symptomIds: '', symptomText: '' })
+
+    expect(memoField('partial')).toMatchObject({ label: '아쉬운 점', required: true })
+    expect(memoField('success')).toMatchObject({ label: '잘 된 비결 · 선택', required: false })
+    expect(memoField('fail', true).placeholder).toContain('목록에 없던 증상')
+    expect(memoField('success', true).placeholder).not.toContain('목록에 없던 증상')
+
+    // 만족이면 골라 둔 증상 태그는 보내지 않는다. 예전 기록(결과 없음)은 실패로 읽는다
+    const payload = toVersionPayload(filledForm({ outcome: 'success', symptomIds: [3] }))
+    expect([payload.outcome, payload.symptomIds]).toEqual(['success', []])
+    expect(fromVersion({ ...detail, outcome: undefined }).outcome).toBe('fail')
+    expect(fromVersion({ ...detail, outcome: 'partial' }).outcome).toBe('partial')
+    expect(carryOverFrom({ ...detail, outcome: 'success' }).outcome).toBe('fail')
+  })
+
   it('화면 값 → VersionRequest', () => {
     const payload = toVersionPayload(
       filledForm({
@@ -152,6 +176,7 @@ describe('version utils', () => {
       bake: { ovenTemp: 175, bakeMinutes: 12, restMinutes: 60, restType: '발효' },
       environment: { temperature: 21, humidity: null, source: 'USER' },
       goal: '',
+      outcome: 'fail',
       symptomIds: [3],
       symptomText: '너무 퍼짐',
       additionalInfo: '',

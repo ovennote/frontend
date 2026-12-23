@@ -2,6 +2,7 @@
      Figma: v2 · lab / 나의 연구실 'Cards' (341 폭) -->
 <script setup>
 import TagPill from '@/components/common/TagPill.vue'
+import { successBadge } from '@/utils/badge'
 import { formatDate, statusLabel } from '@/utils/bakingPage'
 
 defineProps({
@@ -16,7 +17,7 @@ defineProps({
       <span v-else class="card__menu-mark" aria-hidden="true">{{ item.menu.name }}</span>
       <div class="card__tags">
         <TagPill :tone="item.status === 'done' ? 'butter' : 'sage'">{{ statusLabel(item.status) }}</TagPill>
-        <TagPill v-if="item.overcomeBadge" tone="butter">극복 완료</TagPill>
+        <TagPill v-if="successBadge(item)" :tone="successBadge(item).tone">{{ successBadge(item).label }}</TagPill>
       </div>
     </div>
     <div class="card__body">

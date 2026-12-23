@@ -26,10 +26,13 @@ export function statCards(stats, overview) {
       note: o.ratedCount ? `별점을 남긴 기록 ${o.ratedCount}개` : '기록에 별점을 남기면 평균이 보여요',
     },
     {
+      // 극복 + 한 번에 성공 (OVENOTE-180). 서버 overcomeCount가 둘 다 센다
       key: 'overcome',
-      label: '극복 완료',
+      label: '성공한 노트',
       value: s.overcomeCount ?? 0,
-      note: s.overcomeCount ? '' : '별 5개를 받으면 극복이에요',
+      note: s.firstTryCount
+        ? `그중 한 번에 성공 ${s.firstTryCount}개`
+        : s.overcomeCount ? '' : "결과를 '만족'으로 남기면 여기에 세져요",
     },
   ]
 }
@@ -53,7 +56,7 @@ export function ratingBars(ratings) {
       rating: rated ? r.rating : null,
       label: rated ? `${r.rating}점` : '—',
       height: rated ? Math.round((r.rating / RATING_MAX) * BAR_MAX_PX) : BAR_EMPTY_PX,
-      overcome: r.rating === RATING_MAX,
+      overcome: r.rating === RATING_MAX || r.outcome === 'success',
       ariaLabel: rated ? `ver.${r.versionNo} 별점 ${r.rating}점` : `ver.${r.versionNo} 별점 없음`,
     }
   })
@@ -161,6 +164,7 @@ export function continuePages(pages, limit = 3, now = new Date()) {
       title: p.title,
       menuName: p.menu?.name ?? '',
       overcome: Boolean(p.overcome),
+      badge: p.overcome ? { label: p.firstTry ? '한 번에 성공' : '극복', tone: p.firstTry ? 'sage' : 'butter' } : null,
       meta: [
         p.versionCount ? `기록 ${p.versionCount}개` : '아직 기록 없음',
         Number.isInteger(p.latestRating) ? `최근 별점 ${p.latestRating}점` : '',

@@ -16,6 +16,7 @@ import { pagesApi } from '@/api/pages'
 import { recipeBookApi } from '@/api/recipeBook'
 import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
+import { successBadge } from '@/utils/badge'
 import {
   FEED_CATEGORIES,
   FEED_SCOPES,
@@ -416,7 +417,9 @@ onMounted(async () => {
               <div class="card__photo">
                 <img v-if="card.photo" :src="card.photo" alt="" loading="lazy" />
                 <span v-else class="card__menu-mark" aria-hidden="true">{{ item.menuName }}</span>
-                <TagPill v-if="item.overcomeBadge" class="card__badge" tone="butter">극복 완료</TagPill>
+                <TagPill v-if="successBadge(item)" class="card__badge" :tone="successBadge(item).tone">
+                  {{ successBadge(item).label }}
+                </TagPill>
               </div>
               <div class="card__body">
                 <p class="card__tags">

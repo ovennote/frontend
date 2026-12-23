@@ -39,6 +39,7 @@ const FIELD_STEP = {
   restType: 2,
   temperature: 2,
   humidity: 2,
+  outcome: 3,
   symptomIds: 3,
   symptomText: 3,
   additionalInfo: 3,
@@ -76,6 +77,8 @@ export function emptyVersionForm() {
     humidity: '',
     // 기상청 값으로 채우면 KMA(utils/weather.js), 사용자가 고치거나 직접 입력하면 USER
     envSource: 'USER',
+    // 이번 결과 (OVENOTE-180): fail 실패 / partial 아쉬움 / success 만족. 서버 기본값과 같게 '실패'로 시작
+    outcome: 'fail',
     symptomIds: [],
     symptomText: '',
     additionalInfo: '',
@@ -103,6 +106,7 @@ export function fromVersion(v) {
     temperature: toText(v.environment?.temperature),
     humidity: toText(v.environment?.humidity),
     envSource: v.environment?.source ?? 'USER',
+    outcome: v.outcome ?? 'fail',
     symptomIds: [...(v.symptomIds ?? [])],
     symptomText: v.symptomText ?? '',
     additionalInfo: v.additionalInfo ?? '',
@@ -161,12 +165,39 @@ export const OTHER_SYMPTOM = '기타'
 const RESULT_PLACEHOLDER = '단맛은 좋아졌지만, 쿠키가 생각보다 많이 퍼졌어요.'
 const OTHER_RESULT_PLACEHOLDER = '목록에 없던 증상이 어떤 모습이었는지 적어 주세요. 예: 바닥이 젖은 것처럼 끈적했어요.'
 
+// 결과 3단계 (OVENOTE-180). 실패만 증상 태그가 필수, 만족이면 증상 태그·AI 분석이 없다
+export const OUTCOMES = [
+  { value: 'fail', label: '실패했어요', short: '실패', description: '증상 태그로 무엇이 잘못됐는지 남겨요' },
+  { value: 'partial', label: '잘 됐지만 아쉬워요', short: '아쉬움', description: '아쉬운 점만 적어도 돼요' },
+  { value: 'success', label: '만족스러워요', short: '만족', description: '증상 없이 레시피만 남겨요' },
+]
+
+// 결과마다 메모 칸 이름·예시·필수 여부
+const MEMO = {
+  fail: { label: '결과 메모', placeholder: RESULT_PLACEHOLDER, required: true },
+  partial: { label: '아쉬운 점', placeholder: '맛은 좋은데 모양이 살짝 퍼졌어요.', required: true },
+  success: { label: '잘 된 비결 · 선택', placeholder: '버터를 충분히 식혔더니 모양이 잘 잡혔어요.', required: false },
+}
+
+export function memoField(outcome = 'fail', otherSelected = false) {
+  const memo = MEMO[outcome] ?? MEMO.fail
+  return otherSelected && outcome !== 'success' ? { ...memo, placeholder: OTHER_RESULT_PLACEHOLDER } : memo
+}
+
 export function hasOtherSymptom(symptoms, selectedIds) {
   return symptoms.some((s) => s.name === OTHER_SYMPTOM && selectedIds.includes(s.symptomId))
 }
 
 export function resultPlaceholder(otherSelected) {
   return otherSelected ? OTHER_RESULT_PLACEHOLDER : RESULT_PLACEHOLDER
+}
+
+function memoError(form, otherSelected) {
+  const text = form.symptomText.trim()
+  if (text.length > VERSION_TEXT_MAX) return `결과 메모는 ${VERSION_TEXT_MAX}자 이하로 적어 주세요.`
+  if (text || form.outcome === 'success') return ''
+  if (otherSelected) return "'기타'를 골랐다면 어떤 증상이었는지 적어 주세요."
+  return form.outcome === 'partial' ? '어떤 점이 아쉬웠는지 적어 주세요.' : '어떤 결과가 나왔는지 적어 주세요.'
 }
 
 // 단계별 검사. 오류가 없으면 모든 값이 ''
@@ -210,15 +241,10 @@ export function validateStep(step, form, { otherSelected = false } = {}) {
       humidity: checkNumber(form.humidity, HUMIDITY_RANGE, { unit: '%' }),
     }
   }
+  const outcome = form.outcome ?? 'fail'
   return {
-    symptomIds: form.symptomIds.length ? '' : '증상 태그를 하나 이상 골라 주세요.',
-    symptomText: !form.symptomText.trim()
-      ? otherSelected
-        ? "'기타'를 골랐다면 어떤 증상이었는지 적어 주세요."
-        : '어떤 결과가 나왔는지 적어 주세요.'
-      : form.symptomText.trim().length > VERSION_TEXT_MAX
-        ? `결과 메모는 ${VERSION_TEXT_MAX}자 이하로 적어 주세요.`
-        : '',
+    symptomIds: outcome === 'fail' && !form.symptomIds.length ? '증상 태그를 하나 이상 골라 주세요.' : '',
+    symptomText: memoError({ ...form, outcome }, otherSelected),
     images: form.images.length > MAX_IMAGES ? `사진은 ${MAX_IMAGES}장까지 올릴 수 있어요.` : '',
   }
 }
@@ -243,7 +269,9 @@ export function toVersionPayload(form) {
     },
     environment: hasEnv ? { temperature, humidity, source: form.envSource || 'USER' } : null,
     goal: form.goal.trim(),
-    symptomIds: [...form.symptomIds],
+    outcome: form.outcome ?? 'fail',
+    // 만족이면 증상 태그를 보내지 않는다 (서버도 막는다)
+    symptomIds: form.outcome === 'success' ? [] : [...form.symptomIds],
     symptomText: form.symptomText.trim(),
     additionalInfo: form.additionalInfo.trim(),
     rating: form.rating ?? null,

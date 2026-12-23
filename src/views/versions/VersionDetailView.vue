@@ -17,6 +17,7 @@ import VersionConversation from '@/components/version/VersionConversation.vue'
 import { versionsApi } from '@/api/versions'
 import { parseApiError } from '@/utils/apiErrors'
 import { formatDate } from '@/utils/bakingPage'
+import { outcomeTag } from '@/utils/badge'
 import { bakeFacts, formatAmount } from '@/utils/version'
 
 const route = useRoute()
@@ -50,6 +51,9 @@ async function load(versionId) {
 }
 
 const isMine = computed(() => Boolean(version.value?.isMine))
+// 결과 (OVENOTE-180). '만족' 기록은 고칠 점이 없어 AI 돌아보기·비슷한 실패 찾기를 숨긴다
+const outcome = computed(() => outcomeTag(version.value?.outcome))
+const isSuccess = computed(() => version.value?.outcome === 'success')
 const crumbs = computed(() => {
   const v = version.value
   if (!v) return []
@@ -211,7 +215,11 @@ watch(
           </p>
 
           <dl class="kv">
-            <div class="kv__row">
+            <div v-if="outcome" class="kv__row">
+              <dt><TagPill tone="sage">결과</TagPill></dt>
+              <dd class="kv__chips"><TagPill :tone="outcome.tone">{{ outcome.label }}</TagPill></dd>
+            </div>
+            <div v-if="version.symptoms.length" class="kv__row">
               <dt><TagPill tone="sage">증상</TagPill></dt>
               <dd class="kv__chips">
                 <TagPill v-for="s in version.symptoms" :key="s.symptomId">{{ s.name }}</TagPill>
@@ -221,12 +229,12 @@ watch(
               <dt><TagPill tone="sage">별점</TagPill></dt>
               <dd class="stars" :aria-label="`5점 중 ${version.rating}점`">
                 <LineIcon v-for="n in 5" :key="n" name="star" :size="20" :class="{ 'star--on': n <= version.rating }" />
-                <span v-if="version.rating === 5" class="stars__badge">극복!</span>
+                <span v-if="version.rating === 5 && !isSuccess" class="stars__badge">극복!</span>
               </dd>
             </div>
           </dl>
 
-          <p class="memo">{{ version.symptomText }}</p>
+          <p v-if="version.symptomText" class="memo">{{ version.symptomText }}</p>
           <p v-if="version.additionalInfo" class="memo memo--extra">
             <strong>추가 정보</strong> {{ version.additionalInfo }}
           </p>
@@ -234,6 +242,7 @@ watch(
           <!-- 내 기록으로 할 수 있는 일 (OVENOTE-171): '비슷한 실패'·'몽실이에게 묻기' 카드를 버튼으로 모음 -->
           <div v-if="isMine" class="owner-actions" role="group" aria-label="이 기록으로 할 수 있는 일">
             <button
+              v-if="!isSuccess"
               type="button"
               class="text-button text-button--accent"
               :aria-expanded="similarOpen"
@@ -303,11 +312,11 @@ watch(
       />
 
       <!-- Figma: AI와 함께 돌아보기 (분석 전 · 분석 중 · 분석 완료) -->
-      <AnalysisPanel :version="version" @answered="onAnswered" @write-next="onWriteNext" />
+      <AnalysisPanel v-if="!isSuccess" :version="version" @answered="onAnswered" @write-next="onWriteNext" />
 
       <!-- 나와 비슷한 실패 (OVENOTE-157, API 명세 11장) — 내 기록에서, 위쪽 버튼을 눌렀을 때만 (OVENOTE-171) -->
       <SimilarFailures
-        v-if="isMine && similarOpen"
+        v-if="isMine && similarOpen && !isSuccess"
         id="similar-section"
         ref="similarSection"
         :version-id="version.versionId"

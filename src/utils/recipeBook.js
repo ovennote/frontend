@@ -1,5 +1,6 @@
 // 나만의 레시피북 표시 규칙. Figma: v2 · book / 나만의 레시피북
 import { formatDate, statusLabel } from './bakingPage'
+import { successBadge } from './badge'
 
 // 'AI 분석 이력'은 Figma 'Tag / AI 분석 이력'처럼 개수를 붙이지 않는다
 export const RECIPE_BOOK_TABS = [
@@ -52,9 +53,8 @@ export function recipeCard(item) {
   const count = item.versionCount ?? 0
   return {
     photo: item.coverImageUrl || highlight?.thumbnailUrl || '',
-    badge: item.overcomeBadge
-      ? { label: '극복 완료', tone: 'butter' }
-      : { label: statusLabel(item.status), tone: item.status === 'done' ? 'butter' : 'sage' },
+    badge: successBadge(item)
+      ?? { label: statusLabel(item.status), tone: item.status === 'done' ? 'butter' : 'sage' },
     meta: count ? `기록 ${count}개 · 최근 ver.${item.latestVersionNo}` : '아직 기록이 없어요',
     change: formatChange(highlight?.changes?.[0]),
     result: (highlight?.resultText ?? '').trim(),

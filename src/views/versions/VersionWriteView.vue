@@ -46,7 +46,8 @@ import {
   mapVersionErrors,
   nextVersionNo,
   ordinal,
-  resultPlaceholder,
+  memoField,
+  OUTCOMES,
   toVersionPayload,
   validateImageFile,
   validateStep,
@@ -244,6 +245,16 @@ async function focusFirstError() {
 }
 
 const otherSymptomSelected = computed(() => hasOtherSymptom(symptoms.value, form.symptomIds))
+// 결과 3단계 (OVENOTE-180): 결과에 따라 증상 태그 필수 여부·메모 칸이 달라진다
+const memo = computed(() => memoField(form.outcome, otherSymptomSelected.value))
+const outcomeNote = computed(() => OUTCOMES.find((o) => o.value === form.outcome)?.description ?? '')
+
+function setOutcome(value) {
+  form.outcome = value
+  errors.outcome = ''
+  errors.symptomIds = ''
+  errors.symptomText = ''
+}
 
 function checkStep(no) {
   const result = validateStep(no, form, { otherSelected: otherSymptomSelected.value })
@@ -664,7 +675,28 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
             </div>
 
             <fieldset class="group">
-              <legend class="group-label">증상 태그 <span aria-hidden="true">*</span></legend>
+              <legend class="group-label">결과 <span aria-hidden="true">*</span></legend>
+              <div class="visibility">
+                <label
+                  v-for="o in OUTCOMES"
+                  :key="o.value"
+                  class="radio"
+                  :class="{ 'radio--on': form.outcome === o.value }"
+                >
+                  <input type="radio" name="outcome" :value="o.value" :checked="form.outcome === o.value" @change="setOutcome(o.value)" />
+                  {{ o.label }}
+                </label>
+              </div>
+              <p class="note">{{ outcomeNote }}</p>
+              <p v-if="errors.outcome" class="field-error" role="alert">{{ errors.outcome }}</p>
+            </fieldset>
+
+            <!-- 만족이면 증상 태그를 숨긴다 (골라 둔 태그는 저장할 때 빠진다) -->
+            <fieldset v-if="form.outcome !== 'success'" class="group">
+              <legend class="group-label">
+                <template v-if="form.outcome === 'partial'">아쉬운 점 태그 <span class="optional">· 선택</span></template>
+                <template v-else>증상 태그 <span aria-hidden="true">*</span></template>
+              </legend>
               <div class="chips">
                 <button
                   v-for="s in symptoms"
@@ -688,9 +720,9 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
             <BaseField
               v-model="form.symptomText"
               as="textarea"
-              label="결과 메모"
-              required
-              :placeholder="resultPlaceholder(otherSymptomSelected)"
+              :label="memo.label"
+              :required="memo.required"
+              :placeholder="memo.placeholder"
               :maxlength="VERSION_TEXT_MAX"
               :error="errors.symptomText"
               @input="errors.symptomText = ''"
@@ -721,7 +753,7 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
                 >
                   <LineIcon name="star" :size="28" />
                 </button>
-                <span class="note">{{ form.rating ? `${form.rating}점 · 다시 누르면 지워져요` : '5점을 주면 극복 배지가 붙어요' }}</span>
+                <span class="note">{{ form.rating ? `${form.rating}점 · 다시 누르면 지워져요` : '5점을 주거나 결과를 만족으로 고르면 성공 배지가 붙어요' }}</span>
               </div>
             </fieldset>
 
