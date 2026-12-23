@@ -69,6 +69,24 @@ export function cleanAnswers(values) {
 }
 
 // 같은 실패를 극복한 남의 공개 글(OVENOTE-120). API 명세 8-1 recommendations
+// 사진 소견 (OVENOTE-97): AI가 사진에서만 본 증상(photoSymptoms, 태그에 없는 메뉴 증상)과 그때 본 사진.
+// 따로 보인 증상이 없으면(사진이 없거나, 이 기능 전에 한 분석이면) 칸을 숨긴다 — 사진만 다시 보여 주지 않는다(OVENOTE-174)
+export const MAX_PHOTO_SYMPTOMS = 2
+
+export function photoFinding(analysis) {
+  const seen = new Set()
+  const symptoms = []
+  for (const raw of analysis?.photoSymptoms ?? []) {
+    const name = String(raw ?? '').trim()
+    if (!name || seen.has(name)) continue
+    seen.add(name)
+    symptoms.push(name)
+  }
+  if (!symptoms.length) return null
+  const photos = (analysis.photos ?? []).filter((p) => p?.url).slice(0, 2)
+  return { symptoms: symptoms.slice(0, MAX_PHOTO_SYMPTOMS), photos }
+}
+
 export const MAX_RECOMMENDATIONS = 3
 
 // 서버 항목 → 카드. 링크할 수 없는 항목은 빼고, 극복 버전이 비슷한 버전 자신이면 링크를 하나만 둔다

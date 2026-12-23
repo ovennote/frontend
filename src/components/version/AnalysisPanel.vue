@@ -3,7 +3,8 @@
      되묻기(질문) 화면은 Figma에 없어 같은 카드 형식으로 만들었다.
      남의 글에서는 저장된 결과가 있을 때만 읽기 전용으로 보인다.
      '같은 실패를 극복한 기록' 카드(OVENOTE-120)는 Figma에 없어 결과 카드 아래에 같은 톤으로 붙였다.
-     OVENOTE-171: 예상 원인·판단 근거·다음 시도 제안 세 칸 대신 한 문단(summary)으로 보여 주고, 근거는 접어 둔다. -->
+     OVENOTE-171: 예상 원인·판단 근거·다음 시도 제안 세 칸 대신 한 문단(summary)으로 보여 주고, 근거는 접어 둔다.
+     OVENOTE-97: 사진에서만 보인 증상(photoSymptoms)이 있을 때만 그 사진과 증상 태그를 문단 아래에 둔다(Figma에 없는 칸). -->
 <script setup>
 import { computed, ref, watch } from 'vue'
 
@@ -21,6 +22,7 @@ import {
   cleanAnswers,
   existingAnalysisFrom,
   panelState,
+  photoFinding,
   recommendationCards,
 } from '@/utils/analysis'
 
@@ -57,6 +59,7 @@ const state = computed(() =>
 )
 const paragraph = computed(() => analysisParagraph(analysis.value))
 const recommendations = computed(() => recommendationCards(analysis.value))
+const finding = computed(() => photoFinding(analysis.value))
 
 function showResult(result) {
   analysis.value = result
@@ -174,6 +177,31 @@ async function onAnswer() {
           이대로 다음 기록 남기기 <LineIcon name="arrow-right" :size="18" />
         </button>
       </div>
+
+      <!-- 사진 소견 (OVENOTE-97): 태그에는 없지만 사진에서 보인 증상. 없으면 숨김 -->
+      <section v-if="finding" class="finding" aria-labelledby="finding-title">
+        <h3 id="finding-title" class="result__label"><LineIcon name="image" :size="24" /> 사진에서 보인 증상</h3>
+        <div class="finding__body">
+          <ul v-if="finding.photos.length" class="finding__photos">
+            <li v-for="(photo, i) in finding.photos" :key="photo.imageId">
+              <img
+                :src="photo.url"
+                :alt="`AI가 함께 본 완성 사진 ${i + 1}`"
+                width="96"
+                height="72"
+                loading="lazy"
+                decoding="async"
+              />
+            </li>
+          </ul>
+          <div class="finding__text">
+            <ul class="finding__tags">
+              <li v-for="name in finding.symptoms" :key="name"><TagPill>{{ name }}</TagPill></li>
+            </ul>
+            <p>증상 태그에는 없지만 사진에서 보였어요.</p>
+          </div>
+        </div>
+      </section>
 
       <!-- 같은 실패를 극복한 남의 공개 기록 (없으면 숨김) -->
       <section v-if="recommendations.length" class="overcome" aria-labelledby="overcome-title">
@@ -388,6 +416,55 @@ async function onAnswer() {
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+}
+
+/* ---- 사진에서 보인 증상 (OVENOTE-97) ---- */
+.finding {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-top: 20px;
+  border-top: 1px solid var(--color-line);
+}
+
+.finding__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 18px;
+}
+
+.finding__photos,
+.finding__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.finding__photos img {
+  display: block;
+  width: 96px;
+  height: 72px;
+  border-radius: var(--radius-12);
+  object-fit: cover;
+  background: var(--color-cream);
+}
+
+.finding__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 200px;
+}
+
+.finding__text p {
+  margin: 0;
+  line-height: 1.5;
+  word-break: keep-all;
 }
 
 /* ---- 같은 실패를 극복한 기록 (OVENOTE-120) ---- */
