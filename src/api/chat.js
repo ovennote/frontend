@@ -55,6 +55,11 @@ export const chatApi = {
   recordDraft: (sessionId, pageId = null) =>
     client.post(`/chat/sessions/${sessionId}/record-draft/`, pageId ? { pageId } : {}).then((r) => r.data),
 
+  // 대화로 기록할 페이지 찾기·만들기 (OVENOTE-200) → { sessionId, page: { pageId, title, menu } | null, created, candidates }
+  // menuId를 빼면 대화에 나온 메뉴(하나일 때만)로 정한다. 그 메뉴의 진행 중 페이지가 있으면 거기에 이어 쓴다
+  recordPage: (sessionId, menuId = null) =>
+    client.post(`/chat/sessions/${sessionId}/record-page/`, menuId ? { menuId } : {}).then((r) => r.data),
+
   // 대화 기록 전부(오래된 순). 하루 제한이 있어 길지 않지만 50개씩 끝까지 받는다
   async listAllMessages(sessionId) {
     const items = []

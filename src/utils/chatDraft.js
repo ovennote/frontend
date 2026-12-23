@@ -12,6 +12,47 @@ export function recordRoute(pageId, sessionId) {
   return { name: 'write', query }
 }
 
+// 참고하던 페이지 없이 기록하기 → record-page 결과로 갈 곳 (OVENOTE-201, API 명세 14장 record-page)
+// 페이지를 정했으면 바로 새 기록, 못 정했으면 페이지 고르기(페이지가 있을 때) 또는 메뉴만 고르는 페이지 만들기
+export function recordPageRoute(result, sessionId, hasPages) {
+  const query = { chatSessionId: String(sessionId) }
+  if (result?.page) {
+    return {
+      name: 'version-create',
+      params: { pageId: String(result.page.pageId) },
+      query: { ...query, chatPage: result.created ? 'new' : 'continue' },
+    }
+  }
+  const menuIds = (result?.candidates ?? []).map((m) => m.menuId).join(',')
+  const withMenus = menuIds ? { ...query, menuIds } : query
+  if (hasPages) return { name: 'write', query: withMenus }
+  return { name: 'page-create', query: { next: 'write', ...withMenus } }
+}
+
+// 주소의 ?menuIds=4,1 → [4, 1] (대화에 나온 메뉴 후보)
+export function chatMenuIdsFrom(query) {
+  return String(query?.menuIds ?? '')
+    .split(',')
+    .map(Number)
+    .filter((id) => Number.isInteger(id) && id > 0)
+}
+
+// 기록 화면 위 안내: 대화로 페이지를 만들었는지, 있던 페이지에 이어 쓰는지
+export function chatPageNotice(kind, page) {
+  if (!page || !['new', 'continue'].includes(kind)) return ''
+  const menu = page.menu?.name ?? ''
+  return kind === 'new'
+    ? `몽실이와 이야기한 ${menu} 기록을 '${page.title}' 페이지에 새로 시작해요.`
+    : `몽실이와 이야기한 ${menu} 기록을 '${page.title}' 페이지에 이어서 써요.`
+}
+
+// 저장한 대화 고르기 목록 한 줄의 요약. 길면 자른다
+export const CHAT_PICK_SUMMARY_MAX = 60
+export function chatPickSummary(summary) {
+  const text = String(summary ?? '').trim()
+  return text.length <= CHAT_PICK_SUMMARY_MAX ? text : `${text.slice(0, CHAT_PICK_SUMMARY_MAX - 1)}…`
+}
+
 // 주소의 ?chatSessionId= → 숫자 또는 null
 export function chatSessionIdFrom(query) {
   const id = Number(query?.chatSessionId)

@@ -1,7 +1,8 @@
 <!-- '기록하기'(GNB·탭바) → 어느 베이킹 페이지에 기록할지 고르기.
       Figma에는 이 단계가 따로 없어 나의 연구실 카드 모양을 줄여 만들었다.
      페이지가 하나뿐이어도 새 메뉴 페이지를 만들 수 있게 바로 넘기지 않는다.
-     챗봇의 '이 대화로 기록하기'에서 왔으면(?chatSessionId=) 고른 페이지의 기록 화면까지 대화를 이어 준다 (OVENOTE-165). -->
+     챗봇의 '이 대화로 기록하기'에서 왔으면(?chatSessionId=) 고른 페이지의 기록 화면까지 대화를 이어 준다 (OVENOTE-165).
+     OVENOTE-201: 대화가 저장됐다고 안내하고, 대화에 나온 메뉴 후보(?menuIds=)는 페이지 만들기로 넘긴다. -->
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -13,7 +14,7 @@ import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
 import { pagesApi } from '@/api/pages'
 import { formatDate, statusLabel } from '@/utils/bakingPage'
-import { chatSessionIdFrom } from '@/utils/chatDraft'
+import { chatMenuIdsFrom, chatSessionIdFrom } from '@/utils/chatDraft'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,6 +23,11 @@ const router = useRouter()
 const chatQuery = computed(() => {
   const id = chatSessionIdFrom(route.query)
   return id ? { chatSessionId: String(id) } : {}
+})
+// 대화에 나온 메뉴 후보는 페이지 만들기 화면에만 넘긴다 (OVENOTE-201)
+const createQuery = computed(() => {
+  const menuIds = chatMenuIdsFrom(route.query).join(',')
+  return { ...chatQuery.value, ...(chatQuery.value.chatSessionId && menuIds ? { menuIds } : {}) }
 })
 
 const items = ref([])
@@ -43,7 +49,7 @@ onMounted(async () => {
 })
 
 function goCreatePage() {
-  router.push({ name: 'page-create', query: { next: 'write', ...chatQuery.value } })
+  router.push({ name: 'page-create', query: { next: 'write', ...createQuery.value } })
 }
 </script>
 
@@ -53,6 +59,11 @@ function goCreatePage() {
       :crumbs="[{ label: '나의 연구실', to: { name: 'lab' } }, { label: '기록하기' }]"
       title="어디에 기록할까요?"
     />
+
+    <!-- 챗봇에서 왔으면 대화가 저장돼 있다고 알려 준다 (OVENOTE-201) -->
+    <p v-if="chatQuery.chatSessionId" class="chat-note" role="status">
+      몽실이와 나눈 대화를 저장했어요. 기록할 페이지를 고르면 대화 요약과 바꿔 볼 값을 옆에 보여 줘요.
+    </p>
 
     <p v-if="loading" class="status" role="status">불러오는 중이에요…</p>
     <p v-else-if="error" class="error" role="alert">{{ error }}</p>
@@ -96,6 +107,16 @@ function goCreatePage() {
 </template>
 
 <style scoped>
+.chat-note {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: var(--radius-12);
+  background: var(--color-sage);
+  color: var(--color-ink);
+  font-size: var(--text-label);
+  line-height: 1.5;
+}
+
 .page {
   display: flex;
   flex-direction: column;

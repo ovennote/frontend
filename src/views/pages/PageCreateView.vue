@@ -3,7 +3,8 @@
      시작할 레시피: 메뉴의 기본 레시피(API 명세 4-1)를 고르면 ver.1 작성 화면에 재료·과정·굽기를 채워 준다.
      레시피 상세의 '이 레시피로 시작'(?recipeId=)으로 오면 그 레시피와 메뉴를 미리 골라 둔다 (OVENOTE-144).
      고른 레시피는 페이지의 baseRecipeId로 저장된다 (OVENOTE-143).
-     대표 사진(선택, OVENOTE-67): 페이지를 만든 뒤 POST /pages/{id}/cover/로 올린다. 못 올리면 페이지 상세에서 다시 올리게 안내 -->
+     대표 사진(선택, OVENOTE-67): 페이지를 만든 뒤 POST /pages/{id}/cover/로 올린다. 못 올리면 페이지 상세에서 다시 올리게 안내
+     몽실이 대화로 기록하러 왔으면 대화가 저장됐다고 알리고 대화에 나온 메뉴를 바로 고르게 한다 (OVENOTE-201) -->
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -18,7 +19,7 @@ import MenuTogglePicker from '@/components/page/MenuTogglePicker.vue'
 import { pagesApi } from '@/api/pages'
 import { recipesApi } from '@/api/recipes'
 import { parseApiError } from '@/utils/apiErrors'
-import { chatSessionIdFrom } from '@/utils/chatDraft'
+import { chatMenuIdsFrom, chatSessionIdFrom } from '@/utils/chatDraft'
 import { COVER_UPLOAD_FAILED } from '@/utils/pageCover'
 import {
   PAGE_GOAL_MAX,
@@ -38,6 +39,19 @@ const loading = ref(true)
 const loadError = ref('')
 
 const form = reactive({ menuId: '', title: '', goal: '', recipeId: '' })
+
+// 몽실이 대화로 기록하러 왔으면(?next=write&chatSessionId=) 대화가 저장됐다고 알리고,
+// 대화에 나온 메뉴 후보(?menuIds=)를 눌러 바로 고르게 한다 (OVENOTE-201)
+const fromChat = computed(() => route.query.next === 'write' && chatSessionIdFrom(route.query) !== null)
+const chatMenus = computed(() =>
+  chatMenuIdsFrom(route.query)
+    .map((id) => menus.value.find((m) => m.menuId === id))
+    .filter(Boolean),
+)
+function pickChatMenu(menu) {
+  form.menuId = String(menu.menuId)
+  errors.menuId = ''
+}
 const errors = reactive({ menuId: '', title: '', goal: '' })
 const formMessage = ref('')
 const saving = ref(false)
@@ -203,6 +217,25 @@ function onCancel() {
       title="새로운 베이킹 페이지"
     />
 
+    <div v-if="fromChat" class="chat-note">
+      <p class="chat-note__text" role="status">
+        몽실이와 나눈 대화를 저장했어요. 메뉴를 고르고 페이지를 만들면 바로 그 대화로 첫 기록을 시작해요.
+      </p>
+      <div v-if="chatMenus.length" class="chat-note__menus" role="group" aria-label="대화에 나온 메뉴">
+        <span class="chat-note__label">대화에 나온 메뉴</span>
+        <button
+          v-for="m in chatMenus"
+          :key="m.menuId"
+          type="button"
+          class="chat-note__menu"
+          :aria-pressed="form.menuId === String(m.menuId)"
+          @click="pickChatMenu(m)"
+        >
+          {{ m.name }}
+        </button>
+      </div>
+    </div>
+
     <p v-if="loading" class="status" role="status">불러오는 중이에요…</p>
     <p v-else-if="loadError" class="error" role="alert">{{ loadError }}</p>
 
@@ -283,6 +316,59 @@ function onCancel() {
 </template>
 
 <style scoped>
+.chat-note {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: var(--radius-12);
+  background: var(--color-sage);
+  color: var(--color-ink);
+  font-size: var(--text-label);
+  line-height: 1.5;
+}
+
+.chat-note__text {
+  margin: 0;
+}
+
+.chat-note__menus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-note__label {
+  color: var(--color-muted);
+}
+
+.chat-note__menu {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.chat-note__menu:hover,
+.chat-note__menu[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.chat-note__menu[aria-pressed='true'] {
+  background: var(--color-butter);
+}
+
+.chat-note__menu:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 .page {
   display: flex;
   flex-direction: column;
