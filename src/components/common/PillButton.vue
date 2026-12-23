@@ -31,7 +31,10 @@ defineProps({
   border-radius: var(--radius-pill);
   background: var(--color-butter);
   cursor: pointer;
-  transition: filter 0.15s;
+  transition:
+    filter var(--dur-fast),
+    transform var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
 }
 
 .pill--surface {
@@ -41,6 +44,29 @@ defineProps({
 
 .pill:hover:not(:disabled) {
   filter: brightness(0.97);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px -8px rgba(66, 41, 25, 0.4);
+}
+
+/* 누르는 순간 살짝 눌린다 (OVENOTE-181) */
+.pill:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+  box-shadow: none;
+}
+
+.pill:hover:not(:disabled) .pill__icon {
+  transform: translateX(3px);
+}
+
+/* 처리 중이면 글자가 숨 쉬듯 깜빡인다 */
+.pill[aria-busy='true'] .pill__label {
+  animation: pill-busy 1.1s var(--ease-in-out) infinite;
+}
+
+@keyframes pill-busy {
+  50% {
+    opacity: 0.45;
+  }
 }
 
 .pill:focus-visible {
@@ -64,5 +90,6 @@ defineProps({
 .pill__icon {
   width: 20px;
   height: 20px;
+  transition: transform var(--dur-base) var(--ease-out);
 }
 </style>

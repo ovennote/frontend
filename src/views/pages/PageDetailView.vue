@@ -264,7 +264,7 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
             <TagPill>{{ page.menu.name }}</TagPill>
             <TagPill>버전 {{ page.versions.length }}개</TagPill>
             <TagPill v-if="isOwner">내 페이지</TagPill>
-            <TagPill v-if="successBadge(page)" :tone="successBadge(page).tone">{{ successBadge(page).label }}</TagPill>
+            <TagPill v-if="successBadge(page)" class="pop" :tone="successBadge(page).tone">{{ successBadge(page).label }}</TagPill>
           </div>
           <div class="overview__photo">
             <img v-if="page.coverImageUrl" :src="page.coverImageUrl" alt="" />
@@ -385,7 +385,7 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
         <p v-if="!page.versions.length" class="versions__empty">아직 기록한 버전이 없어요.</p>
         <ul v-else class="versions__list">
           <!-- 최신 버전이 위로 -->
-          <li v-for="v in [...page.versions].reverse()" :key="v.versionId">
+          <li v-for="(v, i) in [...page.versions].reverse()" :key="v.versionId" v-reveal="i">
             <RouterLink class="version" :to="{ name: 'version-detail', params: { versionId: v.versionId } }">
               <span class="version__thumb">
                 <img v-if="v.thumbnailUrl" :src="v.thumbnailUrl" alt="" />

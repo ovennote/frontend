@@ -15,7 +15,7 @@ const bars = computed(() => ratingBars(props.ratings))
 <template>
   <div class="rating-graph">
     <ol class="graph">
-      <li v-for="bar in bars" :key="bar.versionId" class="graph__item">
+      <li v-for="(bar, i) in bars" :key="bar.versionId" class="graph__item" :style="{ '--i': i }">
         <RouterLink
           class="graph__link"
           :to="{ name: 'version-detail', params: { versionId: bar.versionId } }"
@@ -87,7 +87,17 @@ const bars = computed(() => ratingBars(props.ratings))
   display: block;
   border-radius: var(--radius-12) var(--radius-12) 4px 4px;
   background: var(--color-peach);
+  transform-origin: center bottom;
   transition: background 0.15s;
+  /* 버전 순서대로 막대가 아래에서 차례로 올라온다 (OVENOTE-181) */
+  animation: graph-grow 700ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 80ms);
+}
+
+@keyframes graph-grow {
+  from {
+    transform: scaleY(0);
+  }
 }
 
 .graph__link:hover .graph__bar {

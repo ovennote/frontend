@@ -412,7 +412,7 @@ onMounted(async () => {
 
       <template v-else>
         <ul class="cards">
-          <li v-for="{ item, card } in cards" :key="item.versionId">
+          <li v-for="({ item, card }, i) in cards" :key="item.versionId" v-reveal="i">
             <article class="card">
               <div class="card__photo">
                 <img v-if="card.photo" :src="card.photo" alt="" loading="lazy" />
@@ -768,11 +768,19 @@ onMounted(async () => {
   border: 1px solid var(--color-line);
   border-radius: var(--radius-20);
   background: var(--color-surface);
-  transition: transform 0.15s;
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
 }
 
+/* 마우스를 올리면 살짝 떠오르고 그림자가 진다 (OVENOTE-181) */
 .card:hover {
-  transform: translateY(-2px);
+  transform: translateY(-5px);
+  box-shadow: var(--shadow-lift);
+}
+
+.card:active {
+  transform: translateY(-2px) scale(0.99);
 }
 
 .card:focus-within {

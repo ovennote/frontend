@@ -40,11 +40,19 @@ defineProps({
   background: var(--color-surface);
   color: inherit;
   text-decoration: none;
-  transition: transform 0.15s;
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
 }
 
+/* 마우스를 올리면 살짝 떠오르고 그림자가 진다 (OVENOTE-181) */
 .card:hover {
-  transform: translateY(-2px);
+  transform: translateY(-5px);
+  box-shadow: var(--shadow-lift);
+}
+
+.card:active {
+  transform: translateY(-2px) scale(0.99);
 }
 
 .card:focus-visible {

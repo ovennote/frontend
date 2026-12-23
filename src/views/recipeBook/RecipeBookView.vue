@@ -152,7 +152,7 @@ watch(
 
       <template v-else-if="isAnalyses">
         <ul class="notes">
-          <li v-for="{ item, note } in notes" :key="item.analysisId">
+          <li v-for="({ item, note }, i) in notes" :key="item.analysisId" v-reveal="i">
             <RouterLink class="note" :to="{ name: 'version-detail', params: { versionId: item.versionId } }">
               <div v-if="note.photo" class="note__photo">
                 <img :src="note.photo" alt="" />
@@ -195,7 +195,7 @@ watch(
 
       <template v-else>
         <ul class="cards">
-          <li v-for="{ item, card } in cards" :key="item.pageId">
+          <li v-for="({ item, card }, i) in cards" :key="item.pageId" v-reveal="i">
             <RouterLink class="card" :to="{ name: 'page-detail', params: { pageId: item.pageId } }">
               <div class="card__photo">
                 <img v-if="card.photo" :src="card.photo" alt="" />
@@ -245,7 +245,7 @@ watch(
     <section v-if="!isAnalyses && recentNotes.length" class="recent" aria-labelledby="recent-title">
       <h2 id="recent-title" class="recent__title">최근 AI 분석 노트</h2>
       <ul class="recent__list">
-        <li v-for="{ item, note } in recentNotes" :key="item.analysisId">
+        <li v-for="({ item, note }, i) in recentNotes" :key="item.analysisId" v-reveal="i">
           <RouterLink class="recent__item" :to="{ name: 'version-detail', params: { versionId: item.versionId } }">
             <span class="recent__heading">{{ note.heading }}</span>
             <span class="recent__meta">{{ note.meta }}</span>
@@ -337,11 +337,19 @@ watch(
   background: var(--color-surface);
   color: inherit;
   text-decoration: none;
-  transition: transform 0.15s;
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
 }
 
+/* 마우스를 올리면 살짝 떠오르고 그림자가 진다 (OVENOTE-181) */
 .card:hover {
-  transform: translateY(-2px);
+  transform: translateY(-5px);
+  box-shadow: var(--shadow-lift);
+}
+
+.card:active {
+  transform: translateY(-2px) scale(0.99);
 }
 
 .card:focus-visible {
@@ -511,10 +519,16 @@ watch(
   background: var(--color-surface);
   color: inherit;
   text-decoration: none;
+  transition:
+    border-color var(--dur-fast),
+    transform var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
 }
 
 .note:hover {
   border-color: var(--color-primary);
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lift);
 }
 
 .note:focus-visible {

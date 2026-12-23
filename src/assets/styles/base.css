@@ -34,3 +34,136 @@ img {
   max-width: 100%;
   display: block;
 }
+
+/* ---- Motion (OVENOTE-181) ----
+   화면 전환 · 스크롤 등장(v-reveal) · 몽실이·쿠키 둥실 · 배지 톡 · 카드 사진 살짝 확대.
+   '동작 줄이기'(prefers-reduced-motion)를 켠 사람에게는 모두 끈다(맨 아래). */
+
+/* 화면 전환: 새 화면만 살짝 떠오르며 나타난다(이전 화면은 바로 사라져 기다리지 않게) */
+.page-enter-active {
+  transition:
+    opacity var(--dur-base) var(--ease-out),
+    transform var(--dur-slow) var(--ease-out);
+}
+
+.page-enter-from {
+  opacity: 0;
+  transform: translateY(12px);
+}
+
+/* 스크롤 등장: directives/reveal.js가 data-reveal을 붙이고, 화면에 들어오면 is-revealed */
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(20px);
+  transition:
+    opacity var(--dur-slow) var(--ease-out) var(--reveal-delay, 0ms),
+    transform var(--dur-slow) var(--ease-out) var(--reveal-delay, 0ms);
+}
+
+[data-reveal].is-revealed {
+  opacity: 1;
+  transform: none;
+}
+
+/* 캐릭터(쿠키·몽실이) 일러스트는 천천히 둥실 — 클래스 이름이 .character / *__character 로 통일돼 있다 */
+img.character,
+img[class*='__character'] {
+  animation: ovn-float 4.2s var(--ease-in-out) infinite;
+}
+
+@keyframes ovn-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+
+  50% {
+    transform: translateY(-8px) rotate(-1.5deg);
+  }
+}
+
+/* 톡 튀어나오기 (배지·고른 칩) */
+.pop {
+  animation: ovn-pop 420ms var(--ease-spring) both;
+}
+
+@keyframes ovn-pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* 기다리는 중 점 세 개가 차례로 통통 (AI 분석 중 등) */
+.typing-dots {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+
+.typing-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.35;
+  animation: ovn-dot 1.2s var(--ease-in-out) infinite;
+}
+
+.typing-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.typing-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes ovn-dot {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+
+  30% {
+    transform: translateY(-5px);
+    opacity: 1;
+  }
+}
+
+/* 카드에 마우스를 올리면 사진이 살짝 다가온다 (카드 자체 떠오르기는 각 카드 스타일) */
+.card__photo {
+  overflow: hidden;
+}
+
+.card__photo img {
+  transition: transform var(--dur-slow) var(--ease-out);
+}
+
+.card:hover .card__photo img {
+  transform: scale(1.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  [data-reveal] {
+    opacity: 1;
+    transform: none;
+  }
+}

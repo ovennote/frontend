@@ -8,6 +8,7 @@ import { useRouter } from 'vue-router'
 
 import cookieFirst from '@/assets/images/characters/cookie/first-record.png'
 import mongsilTalking from '@/assets/images/characters/mongsil/talking.png'
+import CountUp from '@/components/common/CountUp.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
@@ -95,9 +96,9 @@ onMounted(load)
     </div>
     <template v-else>
       <ul class="stats" aria-label="베이킹 통계">
-        <li v-for="card in cards" :key="card.key" class="stat">
+        <li v-for="(card, i) in cards" :key="card.key" v-reveal="i" class="stat">
           <p class="stat__label">{{ card.label }}</p>
-          <p class="stat__value">{{ card.value }}</p>
+          <p class="stat__value"><CountUp :value="card.value" /></p>
           <p v-if="card.note" class="stat__note">{{ card.note }}</p>
         </li>
       </ul>
@@ -111,7 +112,7 @@ onMounted(load)
 
       <div class="columns">
         <!-- 최근 6개월 기록 수 (막대) · 그 달 평균 별점 (막대 아래 숫자) -->
-        <section class="panel" aria-labelledby="activity-title">
+        <section v-reveal class="panel" aria-labelledby="activity-title">
           <h2 id="activity-title" class="panel__title">최근 6개월 베이킹 기록</h2>
           <ol class="months" aria-describedby="activity-summary">
             <li v-for="m in months" :key="m.month" class="months__item" :title="m.ariaLabel">
@@ -133,7 +134,7 @@ onMounted(load)
         </section>
 
         <!-- 이어서 구울 노트: 진행 중 노트를 마지막으로 구운 순으로 -->
-        <section class="panel" aria-labelledby="continue-title">
+        <section v-reveal class="panel" aria-labelledby="continue-title">
           <div class="panel__head">
             <h2 id="continue-title" class="panel__title">이어서 구울 노트</h2>
             <RouterLink class="panel__link" :to="{ name: 'lab' }">전체 노트</RouterLink>
@@ -157,7 +158,7 @@ onMounted(load)
 
       <div class="columns columns--half">
         <!-- 자주 만난 증상: 고른 버전 수 가로 막대 -->
-        <section class="panel" aria-labelledby="symptoms-title">
+        <section v-reveal class="panel" aria-labelledby="symptoms-title">
           <h2 id="symptoms-title" class="panel__title">자주 만난 증상</h2>
           <p v-if="!symptoms.length" class="panel__caption">아직 고른 증상이 없어요.</p>
           <ul v-else class="bars">
@@ -178,7 +179,7 @@ onMounted(load)
         </section>
 
         <!-- 내가 자주 바꾼 조건: 이웃한 두 기록 사이에 바꾼 횟수 -->
-        <section class="panel" aria-labelledby="changes-title">
+        <section v-reveal class="panel" aria-labelledby="changes-title">
           <h2 id="changes-title" class="panel__title">내가 자주 바꾼 조건</h2>
           <ul v-if="changes.length" class="bars">
             <li v-for="row in changes" :key="row.key" class="bars__row">
@@ -195,7 +196,7 @@ onMounted(load)
 
       <div class="columns columns--half">
         <!-- 내 기록이 받은 반응 -->
-        <section class="panel" aria-labelledby="reactions-title">
+        <section v-reveal class="panel" aria-labelledby="reactions-title">
           <h2 id="reactions-title" class="panel__title">내 기록이 받은 반응</h2>
           <ul class="reactions">
             <li v-for="item in reactions" :key="item.key" class="reactions__item">
@@ -210,7 +211,7 @@ onMounted(load)
         </section>
 
         <!-- 나의 레시피북: 상단 메뉴 대신 여기서 들어간다 (OVENOTE-169) -->
-        <section class="panel" aria-labelledby="book-title">
+        <section v-reveal class="panel" aria-labelledby="book-title">
           <h2 id="book-title" class="panel__title">나의 레시피북</h2>
           <p class="panel__caption">레시피 {{ book.count }}개</p>
           <ul v-if="book.recent.length" class="notes">
@@ -228,7 +229,7 @@ onMounted(load)
       </div>
 
       <!-- 저장한 몽실이 대화 (OVENOTE-163): 챗봇 화면에서 [대화 저장]을 누른 대화의 AI 요약 -->
-      <section class="panel chats" aria-labelledby="chats-title">
+      <section v-reveal class="panel chats" aria-labelledby="chats-title">
         <div class="panel__head">
           <h2 id="chats-title" class="panel__title">저장한 몽실이 대화</h2>
           <RouterLink class="panel__link" :to="{ name: 'ai-baking' }">몽실이와 이야기하기</RouterLink>
@@ -463,11 +464,14 @@ onMounted(load)
   background: var(--color-cream);
   color: inherit;
   text-decoration: none;
-  transition: border-color 0.15s;
+  transition:
+    border-color var(--dur-fast),
+    transform var(--dur-base) var(--ease-out);
 }
 
 .note:hover {
   border-color: var(--color-primary);
+  transform: translateX(4px);
 }
 
 .note:focus-visible {
@@ -537,6 +541,22 @@ onMounted(load)
   min-width: 4px;
   border-radius: 4px;
   background: var(--chart-bar);
+  transform-origin: left center;
+  transition: transform 900ms var(--ease-out) 180ms;
+}
+
+/* 패널이 화면에 들어오면(v-reveal) 막대가 0에서 자란다 (OVENOTE-181) */
+[data-reveal]:not(.is-revealed) .bars__fill {
+  transform: scaleX(0);
+}
+
+.months__bar {
+  transform-origin: center bottom;
+  transition: transform 800ms var(--ease-out) 180ms;
+}
+
+[data-reveal]:not(.is-revealed) .months__bar {
+  transform: scaleY(0);
 }
 
 .bars__value {

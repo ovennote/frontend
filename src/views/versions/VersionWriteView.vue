@@ -516,6 +516,8 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
 
       <div class="columns">
         <form class="write-form columns__main" novalidate @submit.prevent="step < 3 ? onNext() : onSave()">
+          <!-- 단계를 넘기면 새 단계가 살짝 떠오른다 (OVENOTE-181) -->
+          <Transition name="page">
           <!-- 1. 레시피 -->
           <section v-if="step === 1" class="card" aria-labelledby="step1-title">
             <h2 id="step1-title" class="card__title">이번에는 무엇을 바꿔볼까요?</h2>
@@ -808,6 +810,7 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
               </div>
             </fieldset>
           </section>
+          </Transition>
 
           <p v-if="formMessage" class="form-error" role="alert">{{ formMessage }}</p>
 
@@ -1242,6 +1245,7 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
   border-color: var(--color-primary);
   background: var(--color-butter);
   font-weight: 700;
+  animation: ovn-pop 360ms var(--ease-spring); /* 고르는 순간 톡 (OVENOTE-181) */
 }
 
 .chip[aria-invalid='true'] {
@@ -1267,8 +1271,19 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
   cursor: pointer;
 }
 
+.star:hover {
+  transform: scale(1.12);
+}
+
+.star {
+  transition:
+    transform var(--dur-fast) var(--ease-spring),
+    color var(--dur-fast);
+}
+
 .star--on {
   color: var(--color-primary);
+  animation: ovn-pop 360ms var(--ease-spring);
 }
 
 .star--on :deep(path) {
@@ -1362,6 +1377,17 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
   background: var(--color-surface);
   font-size: var(--text-body);
   cursor: pointer;
+}
+
+.radio {
+  transition:
+    background var(--dur-fast),
+    border-color var(--dur-fast),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.radio:active {
+  transform: scale(0.97);
 }
 
 .radio--on {

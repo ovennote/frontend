@@ -67,7 +67,7 @@ function goCreatePage() {
 
       <template v-else>
         <ul class="list">
-          <li v-for="p in items" :key="p.pageId">
+          <li v-for="(p, i) in items" :key="p.pageId" v-reveal="i">
             <RouterLink class="item" :to="{ name: 'version-create', params: { pageId: p.pageId }, query: chatQuery }">
               <span class="item__photo">
                 <img v-if="p.coverImageUrl" :src="p.coverImageUrl" alt="" />
@@ -125,11 +125,16 @@ function goCreatePage() {
   background: var(--color-surface);
   color: inherit;
   text-decoration: none;
-  transition: border-color 0.15s;
+  transition:
+    border-color var(--dur-fast),
+    transform var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
 }
 
 .item:hover {
   border-color: var(--color-primary);
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lift);
 }
 
 .item:focus-visible,
