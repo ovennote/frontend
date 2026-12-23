@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import {
   CHAT_MEMO_PREFIX,
   CHAT_PICK_SUMMARY_MAX,
+  STEPS_REPLACE_CONFIRM,
+  applySteps,
   applySuggestion,
   chatMemo,
   chatMenuIdsFrom,
@@ -11,9 +13,11 @@ import {
   chatSessionIdFrom,
   draftStatus,
   formatSuggestion,
+  isStepsApplied,
   isSuggestionApplied,
   recordPageRoute,
   recordRoute,
+  stepsButtonLabel,
 } from '../chatDraft'
 import { VERSION_TEXT_MAX, emptyVersionForm } from '../version'
 
@@ -143,5 +147,35 @@ describe('draftStatus', () => {
     expect(draftStatus({ suggestions: [TEMP], baseVersionNo: 2 })).toBe(
       'ver.2와 비교해 바꿔 볼 값을 골랐어요. [적용]을 눌러야 칸에 들어가요.',
     )
+  })
+})
+
+describe('만드는 순서 (OVENOTE-203)', () => {
+  const STEPS = ['버터와 설탕을 섞어요', '달걀을 넣어요']
+  it('빈 과정 칸에는 묻지 않고 넣는다', () => {
+    const f = form()
+    let asked = false
+    expect(stepsButtonLabel(f, STEPS)).toBe('과정에 넣기')
+    expect(applySteps(f, STEPS, () => (asked = true))).toBe(true)
+    expect(asked).toBe(false)
+    expect(f.steps).toBe('버터와 설탕을 섞어요\n달걀을 넣어요')
+    expect(isStepsApplied(f, STEPS)).toBe(true)
+    expect(stepsButtonLabel(f, STEPS)).toBe('과정에 넣음')
+    expect(applySteps(f, STEPS)).toBe(false) // 이미 넣었으면 다시 넣지 않는다
+  })
+  it('다른 과정이 있으면 확인한 뒤에만 바꾼다', () => {
+    const f = form({ steps: '반죽해요\n구워요' })
+    expect(stepsButtonLabel(f, STEPS)).toBe('과정 바꾸기')
+    const asked = []
+    expect(applySteps(f, STEPS, (m) => asked.push(m) && false)).toBe(false)
+    expect(asked).toEqual([STEPS_REPLACE_CONFIRM])
+    expect(f.steps).toBe('반죽해요\n구워요')
+    expect(applySteps(f, STEPS, () => true)).toBe(true)
+    expect(f.steps).toBe('버터와 설탕을 섞어요\n달걀을 넣어요')
+  })
+  it('빈 줄·앞뒤 공백은 무시하고 비교한다. 순서가 없으면 아무것도 안 한다', () => {
+    expect(isStepsApplied(form({ steps: ' 버터와 설탕을 섞어요 \n\n달걀을 넣어요\n' }), STEPS)).toBe(true)
+    expect(isStepsApplied(form({ steps: '' }), [])).toBe(false)
+    expect(applySteps(form(), [])).toBe(false)
   })
 })

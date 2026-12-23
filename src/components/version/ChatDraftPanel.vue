@@ -1,11 +1,12 @@
 <!-- 대화로 기록하기 (OVENOTE-165): 기록 작성 화면 옆에 '몽실이와 나눈 대화' 요약과 몽실이가 고른 바꿔 볼 값을 보여 준다.
      제안은 [적용]을 눌러야 입력칸에 들어간다(AI가 숫자를 잘못 뽑아도 기록이 바로 틀어지지 않게).
-     OVENOTE-201: 대화로 페이지를 정한 안내(notice)와 [다른 대화 고르기](change)를 더했다. -->
+     OVENOTE-201: 대화로 페이지를 정한 안내(notice)와 [다른 대화 고르기](change)를 더했다.
+     OVENOTE-203: 대화에 나온 만드는 순서(steps)를 보여 주고 [과정에 넣기](apply-steps)로 과정 칸에 넣는다. -->
 <script setup>
 import { computed } from 'vue'
 
 import mongsilTalking from '@/assets/images/characters/mongsil/talking.png'
-import { draftStatus, formatSuggestion, isSuggestionApplied } from '@/utils/chatDraft'
+import { draftStatus, formatSuggestion, isStepsApplied, isSuggestionApplied, stepsButtonLabel } from '@/utils/chatDraft'
 
 const props = defineProps({
   chat: { type: Object, default: null }, // { title, summary }
@@ -15,8 +16,12 @@ const props = defineProps({
   loading: { type: Boolean, default: false },
   error: { type: String, default: '' },
   notice: { type: String, default: '' },
+  steps: { type: Array, default: () => [] }, // 대화에서 고른 만드는 순서
 })
-const emit = defineEmits(['apply', 'apply-all', 'retry', 'change'])
+const emit = defineEmits(['apply', 'apply-all', 'retry', 'change', 'apply-steps'])
+
+const stepsApplied = computed(() => isStepsApplied(props.form, props.steps))
+const stepsLabel = computed(() => stepsButtonLabel(props.form, props.steps))
 
 const rows = computed(() =>
   props.suggestions.map((s) => ({
@@ -79,6 +84,23 @@ const status = computed(() =>
     <button v-if="pending > 1" type="button" class="draft__all" @click="emit('apply-all')">
       남은 {{ pending }}개 모두 적용
     </button>
+
+    <template v-if="steps.length">
+      <h3 class="draft__sub">만드는 순서</h3>
+      <ol class="draft__steps">
+        <li v-for="(step, i) in steps" :key="i">{{ step }}</li>
+      </ol>
+      <button
+        type="button"
+        class="draft__all draft__steps-apply"
+        :class="{ 'draft__steps-apply--done': stepsApplied }"
+        :disabled="stepsApplied"
+        @click="emit('apply-steps')"
+      >
+        {{ stepsLabel }}
+      </button>
+    </template>
+
     <button type="button" class="draft__link" @click="emit('change')">다른 대화 고르기</button>
   </section>
 </template>
@@ -237,6 +259,31 @@ const status = computed(() =>
   min-height: var(--touch-min);
   border: 1px solid var(--color-line);
   background: var(--color-surface);
+}
+
+.draft__steps {
+  margin: 0;
+  padding: 12px 14px 12px 32px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-12);
+  background: var(--color-surface);
+  font-size: var(--text-label);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.draft__steps li + li {
+  margin-top: 4px;
+}
+
+.draft__steps-apply {
+  background: var(--color-butter);
+  border-color: transparent;
+}
+
+.draft__steps-apply--done {
+  background: var(--color-sage);
+  cursor: default;
 }
 
 .draft__link {

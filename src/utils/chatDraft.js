@@ -1,7 +1,7 @@
 // 대화로 기록하기 (OVENOTE-165, API 명세 14장 record-draft)
 // 챗봇 대화를 저장한 뒤 새 버전 작성 화면으로 넘어가, 요약과 몽실이가 고른 '바꿔 볼 값'을 보여 준다.
 // 제안은 사용자가 [적용]을 눌러야 입력칸에 들어간다.
-import { VERSION_TEXT_MAX } from '@/utils/version'
+import { VERSION_TEXT_MAX, stepLines } from '@/utils/version'
 
 export const CHAT_MEMO_PREFIX = '몽실이와 나눈 대화: '
 
@@ -113,6 +113,29 @@ export function applySuggestion(form, s) {
     else form.ingredients.push(row)
   }
   return 'ingredients'
+}
+
+// 대화에서 고른 만드는 순서 (OVENOTE-203). 과정 칸은 한 줄에 한 단계
+export const STEPS_REPLACE_CONFIRM = '지금 적힌 과정을 몽실이와 나눈 대화의 순서로 바꿀까요?'
+
+// 과정 칸이 이미 이 순서인가 (넣었거나 같은 내용으로 적은 경우)
+export function isStepsApplied(form, steps) {
+  const lines = stepLines(form.steps)
+  return steps.length > 0 && lines.length === steps.length && lines.every((line, i) => line === steps[i])
+}
+
+// 버튼 글자: 넣었으면 '과정에 넣음', 칸이 비었으면 '과정에 넣기', 다른 과정이 있으면 '과정 바꾸기'
+export function stepsButtonLabel(form, steps) {
+  if (isStepsApplied(form, steps)) return '과정에 넣음'
+  return stepLines(form.steps).length ? '과정 바꾸기' : '과정에 넣기'
+}
+
+// 과정 칸에 넣는다. 이미 다른 과정이 적혀 있으면 confirm(문구)이 true일 때만. 넣었으면 true
+export function applySteps(form, steps, confirm = () => true) {
+  if (!steps.length || isStepsApplied(form, steps)) return false
+  if (stepLines(form.steps).length && !confirm(STEPS_REPLACE_CONFIRM)) return false
+  form.steps = steps.join('\n')
+  return true
 }
 
 // 제안 상태 안내 한 줄

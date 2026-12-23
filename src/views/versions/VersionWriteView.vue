@@ -5,7 +5,8 @@
      OVENOTE-165: 챗봇에서 '이 대화로 기록하기'로 오면(?chatSessionId=) 대화 요약을 추가 정보에 채우고,
      몽실이가 고른 바꿔 볼 값을 옆에 보여 준다. 제안은 [적용]을 눌러야 칸에 들어간다.
      OVENOTE-201: 새 기록이면 옆의 '몽실이 대화 불러오기'로 저장한 대화를 골라 같은 내용을 채울 수 있다.
-     대화로 페이지를 만들었거나(?chatPage=new) 있던 페이지에 이어 쓰면(?chatPage=continue) 그 안내를 보여 준다. -->
+     대화로 페이지를 만들었거나(?chatPage=new) 있던 페이지에 이어 쓰면(?chatPage=continue) 그 안내를 보여 준다.
+     OVENOTE-203: 대화에 나온 만드는 순서는 [과정에 넣기]로 과정 칸에 넣는다(다른 과정이 있으면 확인). -->
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -29,6 +30,7 @@ import { weatherApi } from '@/api/weather'
 import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
 import {
+  applySteps,
   applySuggestion,
   chatMemo,
   chatPageNotice,
@@ -81,7 +83,7 @@ const loadProblem = ref('') // notFound | forbidden | error
 // 대화로 기록하기 (OVENOTE-165)
 const chat = ref(null) // { sessionId, title, summary }
 const chatNotice = ref('') // 대화로 페이지를 만들었는지·이어 쓰는지 (OVENOTE-201)
-const draft = reactive({ loading: false, error: '', suggestions: [], baseVersionNo: null })
+const draft = reactive({ loading: false, error: '', suggestions: [], steps: [], baseVersionNo: null })
 let draftRequest = 0
 
 const form = reactive(emptyVersionForm())
@@ -191,7 +193,7 @@ function onChangeChat() {
   chat.value = null
   chatNotice.value = ''
   draftRequest += 1
-  Object.assign(draft, { loading: false, error: '', suggestions: [], baseVersionNo: null })
+  Object.assign(draft, { loading: false, error: '', suggestions: [], steps: [], baseVersionNo: null })
 }
 
 async function loadDraft() {
@@ -201,7 +203,7 @@ async function loadDraft() {
   try {
     const data = await chatApi.recordDraft(chat.value.sessionId, page.value.pageId)
     if (request !== draftRequest) return
-    Object.assign(draft, { suggestions: data.suggestions, baseVersionNo: data.baseVersionNo })
+    Object.assign(draft, { suggestions: data.suggestions, steps: data.steps ?? [], baseVersionNo: data.baseVersionNo })
   } catch (error) {
     if (request !== draftRequest) return
     draft.error = parseApiError(error).message
@@ -212,6 +214,11 @@ async function loadDraft() {
 
 function onApplySuggestion(suggestion) {
   errors[applySuggestion(form, suggestion)] = ''
+}
+
+// 대화의 만드는 순서 → 과정 칸 (이미 다른 과정이 있으면 바꿀지 묻는다)
+function onApplySteps() {
+  if (applySteps(form, draft.steps, (message) => window.confirm(message))) errors.steps = ''
 }
 
 function onApplyAll() {
@@ -227,7 +234,7 @@ async function load() {
   recipeNote.value = ''
   chat.value = null
   chatNotice.value = ''
-  Object.assign(draft, { loading: false, error: '', suggestions: [], baseVersionNo: null })
+  Object.assign(draft, { loading: false, error: '', suggestions: [], steps: [], baseVersionNo: null })
   try {
     if (isEdit.value) {
       version.value = await versionsApi.getVersion(route.params.versionId)
@@ -860,6 +867,7 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
             v-if="chat && step < 3"
             :chat="chat"
             :notice="chatNotice"
+            :steps="draft.steps"
             :form="form"
             :suggestions="draft.suggestions"
             :base-version-no="draft.baseVersionNo"
@@ -869,6 +877,7 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
             @apply-all="onApplyAll"
             @retry="loadDraft"
             @change="onChangeChat"
+            @apply-steps="onApplySteps"
           />
           <ChatPickPanel v-else-if="!isEdit && step < 3" @pick="onPickChat" />
           <!-- Figma: Baking note (1·2단계) -->
