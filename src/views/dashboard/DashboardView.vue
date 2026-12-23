@@ -146,7 +146,7 @@ onMounted(load)
               <RouterLink class="note" :to="{ name: 'page-detail', params: { pageId: note.pageId } }">
                 <span class="note__head">
                   <span class="note__title">{{ note.title }}</span>
-                  <TagPill v-if="note.overcome" tone="butter">극복</TagPill>
+                  <TagPill v-if="note.badge" :tone="note.badge.tone">{{ note.badge.label }}</TagPill>
                 </span>
                 <span class="note__meta">{{ note.menuName }} · {{ note.meta }}</span>
               </RouterLink>

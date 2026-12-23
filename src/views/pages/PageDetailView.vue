@@ -21,6 +21,7 @@ import { followApi } from '@/api/follow'
 import { recipeBookApi } from '@/api/recipeBook'
 import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
+import { successBadge, versionTag } from '@/utils/badge'
 import {
   PAGE_GOAL_MAX,
   PAGE_STATUS_OPTIONS,
@@ -263,7 +264,7 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
             <TagPill>{{ page.menu.name }}</TagPill>
             <TagPill>버전 {{ page.versions.length }}개</TagPill>
             <TagPill v-if="isOwner">내 페이지</TagPill>
-            <TagPill v-if="page.overcomeBadge" tone="butter">극복 완료</TagPill>
+            <TagPill v-if="successBadge(page)" :tone="successBadge(page).tone">{{ successBadge(page).label }}</TagPill>
           </div>
           <div class="overview__photo">
             <img v-if="page.coverImageUrl" :src="page.coverImageUrl" alt="" />
@@ -393,7 +394,7 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
               <span class="version__body">
                 <span class="version__tags">
                   <TagPill>ver.{{ v.versionNo }}</TagPill>
-                  <TagPill v-if="v.rating === 5" tone="butter">극복</TagPill>
+                  <TagPill v-if="versionTag(v)" :tone="versionTag(v).tone">{{ versionTag(v).label }}</TagPill>
                 </span>
                 <span v-if="v.goal" class="version__goal">{{ v.goal }}</span>
                 <span class="version__meta">

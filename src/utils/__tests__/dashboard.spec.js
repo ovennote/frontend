@@ -30,13 +30,14 @@ describe('dashboard utils', () => {
       ['베이킹 노트', 6, '진행 중 4 · 완료 2'],
       ['누적 기록', 24, '지난달보다 8번 더 구웠어요'],
       ['평균 별점', '3.6', '별점을 남긴 기록 20개'],
-      ['극복 완료', 3, ''],
+      ['성공한 노트', 3, ''],
     ])
     const empty = statCards(undefined, undefined)
     expect(empty.map((c) => c.value)).toEqual([0, 0, '—', 0])
     expect(empty[0].note).toBe('첫 베이킹 노트를 만들어 보세요')
     expect(empty[2].note).toBe('기록에 별점을 남기면 평균이 보여요')
-    expect(empty[3].note).toBe('별 5개를 받으면 극복이에요')
+    expect(empty[3].note).toBe("결과를 '만족'으로 남기면 여기에 세져요")
+    expect(statCards({ overcomeCount: 3, firstTryCount: 1 }, {})[3].note).toBe('그중 한 번에 성공 1개')
     expect(statCards({ pageCount: 1 }, { averageRating: 4 })[2].value).toBe('4.0')
   })
 
@@ -168,8 +169,9 @@ describe('전체 현황 (OVENOTE-169)', () => {
         lastBakedAt: new Date(2026, 11, 18, 23).toISOString() },
     ]
     expect(continuePages(pages, 3, now)).toEqual([
-      { pageId: 1, title: '마카롱', menuName: '마카롱', overcome: true, meta: '기록 5개 · 최근 별점 4점 · 오늘 구움' },
-      { pageId: 3, title: '식빵', menuName: '식빵', overcome: false, meta: '아직 기록 없음 · 3일 전에 구움' },
+      { pageId: 1, title: '마카롱', menuName: '마카롱', overcome: true, badge: { label: '극복', tone: 'butter' },
+        meta: '기록 5개 · 최근 별점 4점 · 오늘 구움' },
+      { pageId: 3, title: '식빵', menuName: '식빵', overcome: false, badge: null, meta: '아직 기록 없음 · 3일 전에 구움' },
     ])
     expect(continuePages(pages, 1, now).map((p) => p.pageId)).toEqual([1])
   })
