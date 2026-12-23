@@ -13,6 +13,7 @@ import mongsilAnalyzing from '@/assets/images/characters/mongsil/analyzing.png'
 import photoCookie from '@/assets/images/photo-home-cookie.jpg'
 import CountUp from '@/components/common/CountUp.vue'
 import LineIcon from '@/components/common/LineIcon.vue'
+import BakingSurveyNudge from '@/components/profile/BakingSurveyNudge.vue'
 import RecommendedRecipes from '@/components/recipe/RecommendedRecipes.vue'
 import { dashboardApi } from '@/api/dashboard'
 import { feedApi } from '@/api/feed'
@@ -100,6 +101,7 @@ watch(
     </section>
 
     <div class="home__body">
+      <BakingSurveyNudge v-if="auth.isLoggedIn" :key="auth.user?.userId" />
       <section v-if="auth.isLoggedIn" class="summary" aria-label="나의 베이킹 요약">
         <p v-if="dashboardState === 'error'" class="status status--error summary__status" role="alert">
           <span>내 기록을 불러오지 못했어요.</span>

@@ -22,6 +22,13 @@ export const usersApi = {
   saveMyOven: ({ ovenType, tempOffset, memo }) =>
     client.put('/users/me/oven/', { ovenType, tempOffset, memo }).then((r) => r.data),
 
+  // 베이킹 취향 설문(OVENOTE-190·191). 아직 안 봤으면 { experience: '', experienceLabel: '', interests: [], updatedAt: null }
+  getMyBakingProfile: () => client.get('/users/me/baking-profile/').then((r) => r.data),
+
+  // 전체 교체(PUT). 빈 값으로 보내면 '건너뜀'으로 저장돼 다시 묻지 않는다
+  saveMyBakingProfile: ({ experience = '', interests = [] } = {}) =>
+    client.put('/users/me/baking-profile/', { experience, interests }).then((r) => r.data),
+
   // 회원 탈퇴(OVENOTE-176): 본인 확인용 비밀번호를 본문에 담아 보낸다. 성공하면 204
   withdraw: (password) => client.delete('/users/me/', { data: { password } }),
 
