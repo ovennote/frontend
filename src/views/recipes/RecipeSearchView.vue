@@ -2,21 +2,25 @@
      Figma에 이 화면이 없어 레시피 탐색(v2 · explore)의 검색창·메뉴 칩·카드 형식을 따랐다.
      검색 상태는 주소(?menuId&q)에 남겨 뒤로 가기·새로고침에도 유지한다.
      메뉴 칩은 분류표(OVENOTE-173) 대분류 → 중분류 → 메뉴 순으로 좁힌다. 대분류·중분류는 화면에서만 고르고
-     (레시피 API는 메뉴로만 거름) 메뉴가 골라져 있으면 그 메뉴의 자리에서 시작한다. -->
+     (레시피 API는 메뉴로만 거름) 메뉴가 골라져 있으면 그 메뉴의 자리에서 시작한다.
+     OVENOTE-183: '더 보기' 대신 페이지 번호. 한 줄 3개 × 10줄(30개)이 기본, 60·90개씩도. 주소 ?page&size -->
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import cookieNoResults from '@/assets/images/characters/cookie/no-results.png'
 import LineIcon from '@/components/common/LineIcon.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
+import PageSizePicker from '@/components/common/PageSizePicker.vue'
+import PaginationNav from '@/components/common/PaginationNav.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
 import { pagesApi } from '@/api/pages'
 import { recipesApi } from '@/api/recipes'
 import { MENU_CATEGORIES, UNGROUPED, groupsIn, menusIn } from '@/utils/menuTaxonomy'
+import { prefersReducedMotion } from '@/utils/motion'
+import { pageCount, parsePaging, rangeText, toPagingQuery } from '@/utils/paging'
 import {
-  RECIPE_PAGE_SIZE,
   RECIPE_QUERY_MAX,
   parseRecipeQuery,
   recipeEmptyText,
@@ -31,6 +35,7 @@ const router = useRouter()
 
 const menus = ref([])
 const state = computed(() => parseRecipeQuery(route.query))
+const paging = computed(() => parsePaging(route.query))
 const searchText = ref(state.value.q)
 const selectedMenu = computed(() => menus.value.find((m) => String(m.menuId) === state.value.menuId))
 const menuName = computed(() => selectedMenu.value?.name ?? '')
@@ -62,46 +67,71 @@ function selectMenu(menuId) {
 
 const items = ref([])
 const total = ref(0)
-const page = ref(1)
 const loading = ref(true)
-const loadingMore = ref(false)
 const error = ref('')
+const pages = computed(() => pageCount(total.value, paging.value.size))
+const range = computed(() => rangeText({ ...paging.value, total: total.value }))
 let request = 0 // 조건을 빠르게 바꿨을 때 마지막 요청만 반영
 
 const title = computed(() => recipeResultsTitle({ menuName: menuName.value, q: state.value.q }))
 
-async function load({ more = false } = {}) {
+async function load() {
   const current = ++request
-  const nextPage = more ? page.value + 1 : 1
-  if (more) loadingMore.value = true
-  else {
-    loading.value = true
-    error.value = ''
-  }
+  const { page, size } = paging.value
+  loading.value = true
+  error.value = ''
   try {
-    const data = await recipesApi.list({ ...state.value, page: nextPage, size: RECIPE_PAGE_SIZE })
+    const data = await recipesApi.list({ ...state.value, page, size })
     if (current !== request) return
-    items.value = more ? [...items.value, ...data.items] : data.items
+    items.value = data.items
     total.value = data.total
-    page.value = nextPage
-  } catch {
+  } catch (err) {
     if (current !== request) return
-    if (more) error.value = '레시피를 더 불러오지 못했어요. 다시 시도해 주세요.'
-    else {
-      items.value = []
-      error.value = '기본 레시피를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'
+    // 주소의 쪽 번호가 범위를 넘으면 1쪽으로
+    if (err?.response?.status === 404 && page > 1) {
+      goPage(1, { replace: true })
+      return
     }
+    items.value = []
+    error.value = '기본 레시피를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'
   } finally {
-    if (current === request) {
-      loading.value = false
-      loadingMore.value = false
-    }
+    if (current === request) loading.value = false
   }
 }
 
+// 검색·메뉴가 바뀌면 1쪽부터. 보는 개수는 그대로 둔다
 function update(changes) {
-  router.replace({ name: 'recipes', query: toRecipeQuery({ ...state.value, ...changes }) })
+  router.replace({
+    name: 'recipes',
+    query: { ...toRecipeQuery({ ...state.value, ...changes }), ...toPagingQuery({ page: 1, size: paging.value.size }) },
+  })
 }
+
+// 쪽을 옮기면 뒤로 가기로 앞 쪽에 돌아올 수 있게 기록을 남긴다
+function goPage(page, { replace = false } = {}) {
+  const query = { ...toRecipeQuery(state.value), ...toPagingQuery({ page, size: paging.value.size }) }
+  router[replace ? 'replace' : 'push']({ name: 'recipes', query })
+}
+
+function changeSize(size) {
+  router.replace({ name: 'recipes', query: { ...toRecipeQuery(state.value), ...toPagingQuery({ page: 1, size }) } })
+}
+
+// 새 쪽을 다 불러오면 목록 머리로 올려 준다
+const resultsHead = ref(null)
+let scrollAfterLoad = false
+
+function onPageChange(page) {
+  scrollAfterLoad = true
+  goPage(page)
+}
+
+watch(loading, async (now) => {
+  if (now || !scrollAfterLoad) return
+  scrollAfterLoad = false
+  await nextTick()
+  resultsHead.value?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
+})
 
 function onSearch() {
   update({ q: searchText.value })
@@ -203,13 +233,16 @@ onMounted(async () => {
     </div>
 
     <section class="results" aria-labelledby="recipe-results-title">
-      <header class="results__header">
-        <h2 id="recipe-results-title" class="results__title">{{ title }}</h2>
-        <span v-if="!loading && !error" class="results__count">{{ total }}개</span>
+      <header ref="resultsHead" class="results__header">
+        <div class="results__heading">
+          <h2 id="recipe-results-title" class="results__title">{{ title }}</h2>
+          <span v-if="!loading && !error" class="results__count">{{ range }}</span>
+        </div>
+        <PageSizePicker v-if="total > 0" :size="paging.size" @change="changeSize" />
       </header>
 
       <p v-if="loading" class="status" role="status">불러오는 중이에요…</p>
-      <p v-else-if="error && !items.length" class="error" role="alert">{{ error }}</p>
+      <p v-else-if="error" class="error" role="alert">{{ error }}</p>
 
       <div v-else-if="!items.length" class="empty">
         <img class="empty__character" :src="cookieNoResults" alt="" />
@@ -239,18 +272,7 @@ onMounted(async () => {
           </li>
         </ul>
 
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <PillButton
-          v-if="items.length < total"
-          class="results__more"
-          variant="surface"
-          :arrow="false"
-          :loading="loadingMore"
-          @click="load({ more: true })"
-        >
-          더 보기
-        </PillButton>
-        <p v-else class="results__end">여기까지 {{ total }}개의 기본 레시피를 모두 살펴봤어요.</p>
+        <PaginationNav :page="paging.page" :count="pages" label="기본 레시피 페이지" @change="onPageChange" />
       </template>
     </section>
   </main>
@@ -355,9 +377,19 @@ onMounted(async () => {
 
 .results__header {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
+  scroll-margin-top: 96px; /* 쪽을 옮긴 뒤 위 메뉴(76px)에 가리지 않게 */
+}
+
+.results__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
 }
 
 .results__title {
@@ -367,19 +399,9 @@ onMounted(async () => {
   line-height: 1.35;
 }
 
-.results__count,
-.results__end {
+.results__count {
   font-size: var(--text-label);
   color: var(--color-muted);
-}
-
-.results__more {
-  align-self: center;
-}
-
-.results__end {
-  margin: 0;
-  text-align: center;
 }
 
 .cards {

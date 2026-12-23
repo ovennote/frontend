@@ -73,7 +73,6 @@ export function withPresetRecipe(recipes, preset) {
 // ---- 기본 레시피 검색·상세 화면 (OVENOTE-144) ----
 
 export const RECIPE_QUERY_MAX = 50 // API 명세 4-1: q 50자
-export const RECIPE_PAGE_SIZE = 12
 
 // 주소(?menuId&q) ↔ 검색 상태. 잘못된 값은 버린다
 export function parseRecipeQuery(query = {}) {
