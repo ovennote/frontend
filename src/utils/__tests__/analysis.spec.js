@@ -6,6 +6,7 @@ import {
   cleanAnswers,
   existingAnalysisFrom,
   panelState,
+  photoFinding,
   recommendationCards,
 } from '../analysis'
 
@@ -129,5 +130,32 @@ describe('analysisParagraph (OVENOTE-171)', () => {
     const guess = analysisParagraph({ cause: '반죽이 질었던 것 같아요', improvements: [], isGuess: true })
     expect(guess.startsWith('기록만으로는 확실하지 않지만, 반죽이 질었던 것 같아요. 다음번에는')).toBe(true)
     expect(analysisParagraph({ cause: ' ', improvements: ['A'] })).toBe('')
+  })
+})
+
+describe('photoFinding (OVENOTE-97)', () => {
+  const photos = [
+    { imageId: 1, url: 'http://x/a.jpg' },
+    { imageId: 2, url: 'http://x/b.jpg' },
+  ]
+
+  it('사진에서만 보인 증상과 그때 본 사진을 준다', () => {
+    expect(photoFinding({ photoSymptoms: ['꼬끄 갈라짐'], photos })).toEqual({ symptoms: ['꼬끄 갈라짐'], photos })
+  })
+
+  it('따로 보인 증상이 없으면 null (사진만 있어도 숨김)', () => {
+    expect(photoFinding({ photoSymptoms: [], photos })).toBeNull()
+    expect(photoFinding({ photos })).toBeNull()
+    expect(photoFinding(null)).toBeNull()
+  })
+
+  it('빈 이름·중복은 빼고 최대 2개', () => {
+    const out = photoFinding({ photoSymptoms: [' 갈라짐 ', '', null, '갈라짐', '피에 없음', '속 빔'], photos: [] })
+    expect(out.symptoms).toEqual(['갈라짐', '피에 없음'])
+  })
+
+  it('주소 없는 사진은 빼고, 사진이 지워졌어도 증상은 보여 준다', () => {
+    expect(photoFinding({ photoSymptoms: ['갈라짐'], photos: [{ imageId: 3 }, photos[0]] }).photos).toEqual([photos[0]])
+    expect(photoFinding({ photoSymptoms: ['갈라짐'], photos: [] })).toEqual({ symptoms: ['갈라짐'], photos: [] })
   })
 })
