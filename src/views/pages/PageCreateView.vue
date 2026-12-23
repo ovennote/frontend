@@ -3,9 +3,9 @@
      시작할 레시피: 메뉴의 기본 레시피(API 명세 4-1)를 고르면 ver.1 작성 화면에 재료·과정·굽기를 채워 준다.
      레시피 상세의 '이 레시피로 시작'(?recipeId=)으로 오면 그 레시피와 메뉴를 미리 골라 둔다 (OVENOTE-144).
      고른 레시피는 페이지의 baseRecipeId로 저장된다 (OVENOTE-143).
-     대표 사진(사진 업로드 API, OVENOTE-71)은 해당 기능이 생기면 붙인다. -->
+     대표 사진(선택, OVENOTE-67): 페이지를 만든 뒤 POST /pages/{id}/cover/로 올린다. 못 올리면 페이지 상세에서 다시 올리게 안내 -->
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import cookieFirst from '@/assets/images/characters/cookie/first-record.png'
@@ -13,11 +13,13 @@ import BaseField from '@/components/common/BaseField.vue'
 import NoteCard from '@/components/common/NoteCard.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
+import CoverPicker from '@/components/page/CoverPicker.vue'
 import MenuTogglePicker from '@/components/page/MenuTogglePicker.vue'
 import { pagesApi } from '@/api/pages'
 import { recipesApi } from '@/api/recipes'
 import { parseApiError } from '@/utils/apiErrors'
 import { chatSessionIdFrom } from '@/utils/chatDraft'
+import { COVER_UPLOAD_FAILED } from '@/utils/pageCover'
 import {
   PAGE_GOAL_MAX,
   PAGE_TITLE_MAX,
@@ -41,6 +43,23 @@ const formMessage = ref('')
 const saving = ref(false)
 
 const selectedMenu = computed(() => menus.value.find((m) => String(m.menuId) === form.menuId))
+
+// 대표 사진(선택): 고른 파일은 페이지를 만든 뒤에 올린다
+const coverFile = ref(null)
+const coverPreview = ref('')
+
+function clearCover() {
+  if (coverPreview.value) URL.revokeObjectURL(coverPreview.value)
+  coverPreview.value = ''
+  coverFile.value = null
+}
+onBeforeUnmount(clearCover)
+
+function onCoverPick(file) {
+  clearCover()
+  coverFile.value = file
+  coverPreview.value = URL.createObjectURL(file)
+}
 
 // 시작할 레시피: 고른 메뉴의 기본 레시피
 const recipes = ref([])
@@ -136,6 +155,15 @@ async function onSubmit() {
   saving.value = true
   try {
     const page = await pagesApi.createPage(toCreatePayload(form))
+    if (coverFile.value) {
+      try {
+        await pagesApi.uploadCover(page.pageId, coverFile.value)
+      } catch {
+        // 페이지는 이미 만들어졌다. 다시 만들지 않게 상세로 가서 거기서 다시 올리게 한다
+        router.replace({ name: 'page-detail', params: { pageId: page.pageId }, state: { notice: COVER_UPLOAD_FAILED } })
+        return
+      }
+    }
     // 레시피를 골랐으면 그 레시피를 채운 ver.1 작성으로 간다
     // 챗봇의 '이 대화로 기록하기'에서 왔으면 대화도 이어 준다 (OVENOTE-165)
     const chatSessionId = route.query.next === 'write' ? chatSessionIdFrom(route.query) : null
@@ -207,6 +235,13 @@ function onCancel() {
           :maxlength="PAGE_GOAL_MAX"
           hint="선택 항목이에요. 버전마다 목표를 따로 적을 수도 있어요."
           @input="errors.goal = ''"
+        />
+        <CoverPicker
+          :preview-url="coverPreview"
+          :placeholder="selectedMenu?.name ?? ''"
+          :can-remove="Boolean(coverFile)"
+          @pick="onCoverPick"
+          @remove="clearCover"
         />
         <BaseField
           v-model="form.recipeId"
