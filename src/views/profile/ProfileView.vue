@@ -1,8 +1,8 @@
 <!-- 내 베이킹 프로필: 내 정보·오븐 설정 수정, 로그아웃, 회원 탈퇴(OVENOTE-176). Figma: v2 · profile / 내 베이킹 프로필 (1440 · 390)
      오븐 항목은 온보딩과 같이 docs 기준(오븐 종류 · 온도 차이 · 메모). -->
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 import cookieSaved from '@/assets/images/characters/cookie/saved.png'
 import LogoutButton from '@/components/auth/LogoutButton.vue'
@@ -11,9 +11,12 @@ import BaseField from '@/components/common/BaseField.vue'
 import NoteCard from '@/components/common/NoteCard.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
+import BakingSurveyFields from '@/components/profile/BakingSurveyFields.vue'
+import { pagesApi } from '@/api/pages'
 import { usersApi } from '@/api/users'
 import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
+import { bakingSummary, fromBakingProfile, toBakingPayload } from '@/utils/bakingProfile'
 import { followCounts } from '@/utils/follow'
 import { OVEN_MEMO_MAX, OVEN_TYPE_OPTIONS, fromOven, toOvenPayload, validateTempOffset } from '@/utils/oven'
 import { PROFILE_IMAGE_TYPES, validateProfileImage } from '@/utils/profileImage'
@@ -22,6 +25,7 @@ import { hasErrors, validateNickname } from '@/utils/validators'
 const BIO_MAX = 200
 
 const auth = useAuthStore()
+const route = useRoute()
 const router = useRouter()
 
 const me = ref(null) // 서버에 저장된 내 정보 (오른쪽 카드 표시 + 바뀐 항목 비교용)
@@ -51,14 +55,52 @@ function fillForm(user, oven) {
   Object.assign(form, { nickname: user.nickname, bio: user.bio }, fromOven(oven))
 }
 
+// 베이킹 취향 (OVENOTE-191): 프로필 저장과 따로 저장한다 (건드리지 않으면 '답함'으로 바꾸지 않게)
+const menus = ref([])
+const baking = ref(null)
+const taste = reactive({ experience: '', interests: [] })
+const tasteSaving = ref(false)
+const tasteMessage = ref('')
+const tasteSaved = ref('')
+const tasteSummary = computed(() => bakingSummary(baking.value))
+
+async function loadTaste() {
+  const [profile, menuList] = await Promise.allSettled([usersApi.getMyBakingProfile(), pagesApi.listMenus()])
+  if (profile.status === 'fulfilled') {
+    baking.value = profile.value
+    Object.assign(taste, fromBakingProfile(profile.value))
+  }
+  if (menuList.status === 'fulfilled') menus.value = menuList.value
+}
+
+async function saveTaste() {
+  tasteMessage.value = ''
+  tasteSaved.value = ''
+  tasteSaving.value = true
+  try {
+    baking.value = await usersApi.saveMyBakingProfile(toBakingPayload(taste))
+    Object.assign(taste, fromBakingProfile(baking.value))
+    tasteSaved.value = '베이킹 취향을 저장했어요.'
+  } catch (error) {
+    tasteMessage.value = parseApiError(error).message || '저장하지 못했어요. 잠시 후 다시 시도해 주세요.'
+  } finally {
+    tasteSaving.value = false
+  }
+}
+
 onMounted(async () => {
   try {
-    const [user, oven] = await Promise.all([usersApi.getMe(), usersApi.getMyOven()])
+    const [user, oven] = await Promise.all([usersApi.getMe(), usersApi.getMyOven(), loadTaste()])
     fillForm(user, oven)
   } catch {
     loadError.value = '내 정보를 불러오지 못했어요. 잠시 후 새로고침해 주세요.'
   } finally {
     loading.value = false
+  }
+  // 홈 안내에서 '알려 주기'로 왔으면 취향 카드로 내려 준다
+  if (route.hash === '#baking-survey') {
+    await nextTick()
+    document.getElementById('baking-survey')?.scrollIntoView({ block: 'start' })
   }
 })
 
@@ -209,6 +251,12 @@ async function onSubmit() {
           <PillButton type="submit" :loading="saving">변경사항 저장</PillButton>
           <LogoutButton />
         </NoteCard>
+        <NoteCard id="baking-survey" class="survey-card" tag="form" title="베이킹 취향" novalidate @submit.prevent="saveTaste">
+          <BakingSurveyFields v-model:experience="taste.experience" v-model:interests="taste.interests" :menus="menus" />
+          <p v-if="tasteMessage" class="error" role="alert">{{ tasteMessage }}</p>
+          <p v-if="tasteSaved" class="saved" role="status">{{ tasteSaved }}</p>
+          <PillButton type="submit" :loading="tasteSaving">취향 저장</PillButton>
+        </NoteCard>
         <WithdrawCard />
       </div>
 
@@ -216,6 +264,7 @@ async function onSubmit() {
         <img class="side__character" :src="cookieSaved" alt="저장을 마친 쿠키" />
         <p class="side__name">{{ me.nickname }}</p>
         <p class="side__follow">{{ followCounts(me) }}</p>
+        <p v-if="tasteSummary" class="side__taste">{{ tasteSummary }}</p>
         <PillButton variant="surface" :arrow="false" @click="router.push({ name: 'lab' })">
           내 베이킹 페이지 보기
         </PillButton>
@@ -347,6 +396,17 @@ async function onSubmit() {
   font-weight: 700;
   font-size: 30px;
   line-height: 1.25;
+}
+
+.survey-card {
+  scroll-margin-top: 96px; /* 위 메뉴(76px)에 가리지 않게 */
+}
+
+.side__taste {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-body);
 }
 
 .side__follow {

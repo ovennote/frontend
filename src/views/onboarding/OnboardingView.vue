@@ -1,18 +1,22 @@
 <!-- 온보딩: 가입 직후 오븐 정보 입력. Figma: v2 · onboarding / 도연님의 오븐을 알려주세요 (1440 · 390)
      입력 항목은 docs(ERD 2. OvenProfile, API 3. 오븐 성향 메모) 기준: 오븐 종류 · 온도 차이 · 메모.
-     Figma의 '베이킹 경험'·'오븐 모델'은 docs에 없어 제외 (팀 확인 대기, 노션 개발 로그 상단 댓글) -->
+     Figma의 '오븐 모델'은 docs에 없어 제외 (팀 확인 대기, 노션 개발 로그 상단 댓글)
+     OVENOTE-191: 01 / 02 베이킹 취향(Figma '베이킹 경험' + 관심 있는 베이킹) → 02 / 02 오븐. 단계 표시는 Figma 'GETTING STARTED · 01 / 01' -->
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import mongsilFirstRecord from '@/assets/images/characters/mongsil/first-record.png'
 import BaseField from '@/components/common/BaseField.vue'
+import BakingSurveyFields from '@/components/profile/BakingSurveyFields.vue'
 import NoteCard from '@/components/common/NoteCard.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
+import { pagesApi } from '@/api/pages'
 import { usersApi } from '@/api/users'
 import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
+import { fromBakingProfile, toBakingPayload } from '@/utils/bakingProfile'
 import { OVEN_MEMO_MAX, OVEN_TYPE_OPTIONS, fromOven, toOvenPayload, validateTempOffset } from '@/utils/oven'
 import { hasErrors, validateNickname } from '@/utils/validators'
 
@@ -20,7 +24,44 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const savedNickname = computed(() => auth.user?.nickname ?? '')
-const title = computed(() => (savedNickname.value ? `${savedNickname.value}님의 오븐을 알려주세요` : '오븐을 알려주세요'))
+const step = ref(1) // 1 베이킹 취향 → 2 오븐
+const title = computed(() => {
+  const who = savedNickname.value ? `${savedNickname.value}님의 ` : ''
+  return step.value === 1 ? `${who}베이킹을 알려주세요` : `${who}오븐을 알려주세요`
+})
+const stepLabel = computed(() => `GETTING STARTED · 0${step.value} / 02`)
+
+// 1단계: 베이킹 취향 (OVENOTE-191)
+const menus = ref([])
+const taste = reactive({ experience: '', interests: [] })
+const tasteAnswered = ref(false) // 예전에 답했거나 건너뛰었으면 '건너뛰기'가 저장을 다시 하지 않는다
+const tasteSaving = ref(false)
+const tasteMessage = ref('')
+
+async function saveTaste({ skip = false } = {}) {
+  tasteMessage.value = ''
+  // 이미 저장한 적 있으면 건너뛰기는 그냥 넘어간다 (예전 답을 지우지 않게)
+  if (skip && tasteAnswered.value) {
+    goStep(2)
+    return
+  }
+  tasteSaving.value = true
+  try {
+    const saved = await usersApi.saveMyBakingProfile(skip ? {} : toBakingPayload(taste))
+    tasteAnswered.value = true
+    Object.assign(taste, fromBakingProfile(saved))
+    goStep(2)
+  } catch (error) {
+    tasteMessage.value = parseApiError(error).message || '저장하지 못했어요. 잠시 후 다시 시도해 주세요.'
+  } finally {
+    tasteSaving.value = false
+  }
+}
+
+function goStep(next) {
+  step.value = next
+  window.scrollTo({ top: 0 })
+}
 
 const form = reactive({ nickname: savedNickname.value, ovenType: '', tempOffset: '', memo: '' })
 const errors = reactive({ nickname: '', ovenType: '', tempOffset: '', memo: '' })
@@ -36,11 +77,17 @@ const ovenTypeOptions = computed(() =>
 
 // 다시 들어온 경우 저장된 값을 채운다. 실패해도 빈 폼으로 입력은 할 수 있게 둔다
 onMounted(async () => {
-  try {
-    Object.assign(form, fromOven(await usersApi.getMyOven()))
-  } catch {
-    /* 무시 */
+  const [oven, baking, menuList] = await Promise.allSettled([
+    usersApi.getMyOven(),
+    usersApi.getMyBakingProfile(),
+    pagesApi.listMenus(),
+  ])
+  if (oven.status === 'fulfilled') Object.assign(form, fromOven(oven.value))
+  if (baking.status === 'fulfilled') {
+    Object.assign(taste, fromBakingProfile(baking.value))
+    tasteAnswered.value = Boolean(baking.value.updatedAt)
   }
+  if (menuList.status === 'fulfilled') menus.value = menuList.value
 })
 
 function goHome() {
@@ -75,7 +122,44 @@ async function onSubmit() {
 
 <template>
   <main class="page">
-    <PageHeading :crumbs="[{ label: '나의 연구실', to: { name: 'lab' } }, { label: title }]" :title="title" />
+    <PageHeading
+      :crumbs="[{ label: '나의 연구실', to: { name: 'lab' } }, { label: title }]"
+      :title="title"
+      :lead="stepLabel"
+    />
+
+    <Transition name="page" mode="out-in">
+    <div v-if="step === 1" key="taste" class="step">
+      <p class="intro">어떤 베이킹을 해 왔는지 알려 주세요. 고르기 어려우면 건너뛰어도 괜찮아요.</p>
+
+      <div class="columns">
+        <NoteCard class="columns__main" title="나의 베이킹 취향">
+          <BakingSurveyFields
+            v-model:experience="taste.experience"
+            v-model:interests="taste.interests"
+            :menus="menus"
+          />
+          <p class="note">언제든 내 베이킹 프로필에서 바꿀 수 있어요.</p>
+
+          <p v-if="tasteMessage" class="error" role="alert">{{ tasteMessage }}</p>
+
+          <div class="actions">
+            <PillButton variant="surface" :arrow="false" :disabled="tasteSaving" @click="saveTaste({ skip: true })">
+              건너뛰기
+            </PillButton>
+            <PillButton :loading="tasteSaving" @click="saveTaste()">다음</PillButton>
+          </div>
+        </NoteCard>
+
+        <NoteCard class="columns__side" title="몽실이의 작은 팁">
+          <img class="tip__character" :src="mongsilFirstRecord" alt="노트에 기록을 적는 몽실이" />
+          <p class="tip__title">처음이어도 괜찮아요.</p>
+          <p class="tip__text">한 번 굽고 기록할 때마다 나에게 맞는 방법이 조금씩 보여요.</p>
+        </NoteCard>
+      </div>
+    </div>
+
+    <div v-else key="oven" class="step">
     <p class="intro">내 환경을 기록하면 더 나다운 실험을 이어갈 수 있어요.</p>
 
     <div class="columns">
@@ -120,6 +204,7 @@ async function onSubmit() {
         <p v-if="formMessage" class="error" role="alert">{{ formMessage }}</p>
 
         <div class="actions">
+          <PillButton variant="surface" :arrow="false" :disabled="saving" @click="goStep(1)">이전</PillButton>
           <PillButton variant="surface" :arrow="false" :disabled="saving" @click="goHome">나중에 설정</PillButton>
           <PillButton type="submit" :loading="saving">설정 저장하고 시작</PillButton>
         </div>
@@ -131,6 +216,8 @@ async function onSubmit() {
         <p class="tip__text">몇 번의 기록이 쌓이면 나의 오븐과 반죽을 더 잘 이해할 수 있어요.</p>
       </NoteCard>
     </div>
+    </div>
+    </Transition>
   </main>
 </template>
 
@@ -142,6 +229,19 @@ async function onSubmit() {
   max-width: calc(var(--content-max) + var(--gutter) * 2);
   margin: 0 auto;
   padding: 32px var(--gutter) 40px;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-small);
+  line-height: var(--leading-body);
 }
 
 .intro {
