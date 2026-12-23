@@ -176,7 +176,7 @@ watch(() => route.params.userId, (id) => id && load(Number(id)), { immediate: tr
 
         <template v-else>
           <ul class="cards">
-            <li v-for="item in items" :key="item.pageId">
+            <li v-for="(item, i) in items" :key="item.pageId" v-reveal="i">
               <PageSummaryCard :item="item" />
             </li>
           </ul>

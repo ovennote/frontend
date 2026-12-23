@@ -10,6 +10,7 @@ import LineIcon from '@/components/common/LineIcon.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
+import CelebrateBurst from '@/components/common/CelebrateBurst.vue'
 import AnalysisPanel from '@/components/version/AnalysisPanel.vue'
 import SimilarFailures from '@/components/version/SimilarFailures.vue'
 import ForkAction from '@/components/page/ForkAction.vue'
@@ -31,6 +32,10 @@ const mainIndex = ref(0)
 
 const SAVED_MESSAGES = { created: '기록을 저장했어요.', updated: '고친 내용을 저장했어요.' }
 const savedMessage = ref('')
+// 방금 쓴 기록이 성공(만족 또는 별 5개)이면 축하 조각을 한 번 터뜨린다 (OVENOTE-181)
+const justCreated = ref(false)
+const celebrate = computed(() => justCreated.value
+  && (version.value?.outcome === 'success' || version.value?.rating === 5))
 
 async function load(versionId) {
   loading.value = true
@@ -133,6 +138,7 @@ watch(
     if (!id) return
     // 저장 직후에만 한 번 안내하고, 주소에서는 지워 새로고침 때 다시 뜨지 않게 한다
     savedMessage.value = SAVED_MESSAGES[route.query.saved] ?? ''
+    justCreated.value = route.query.saved === 'created'
     if (route.query.saved) router.replace({ query: {} })
     load(id)
   },
@@ -173,7 +179,10 @@ watch(
         </div>
       </div>
 
-      <p v-if="savedMessage" class="saved" role="status">{{ savedMessage }}</p>
+      <p v-if="savedMessage" class="saved" role="status">
+        {{ celebrate ? '성공한 기록을 남겼어요. 축하해요!' : savedMessage }}
+        <CelebrateBurst v-if="celebrate" />
+      </p>
 
       <div class="columns">
         <!-- Figma: Gallery (큰 사진 + 작은 사진) -->
@@ -217,7 +226,7 @@ watch(
           <dl class="kv">
             <div v-if="outcome" class="kv__row">
               <dt><TagPill tone="sage">결과</TagPill></dt>
-              <dd class="kv__chips"><TagPill :tone="outcome.tone">{{ outcome.label }}</TagPill></dd>
+              <dd class="kv__chips"><TagPill class="pop" :tone="outcome.tone">{{ outcome.label }}</TagPill></dd>
             </div>
             <div v-if="version.symptoms.length" class="kv__row">
               <dt><TagPill tone="sage">증상</TagPill></dt>
@@ -379,12 +388,21 @@ watch(
 }
 
 .saved {
+  position: relative;
+  animation: saved-in var(--dur-slow) var(--ease-spring) both;
   margin: 0;
   padding: 12px 16px;
   border-radius: var(--radius-12);
   background: var(--color-sage);
   color: var(--color-primary);
   font-weight: 700;
+}
+
+@keyframes saved-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
 }
 
 /* Figma Columns: Gallery 600 · Record info 560, 간격 40 */

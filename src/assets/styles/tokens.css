@@ -40,6 +40,15 @@
   --gutter: 120px;
   --touch-min: 44px;
   --tabbar-height: 76px; /* Figma Tab bar / Mobile 390×76 */
+
+  /* Motion (OVENOTE-181) — 빠르게 시작해 부드럽게 멈추는 곡선 하나를 기본으로 쓴다 */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1); /* 살짝 튀었다 자리 잡기 (배지·칩) */
+  --ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);
+  --dur-fast: 150ms;
+  --dur-base: 260ms;
+  --dur-slow: 560ms;
+  --shadow-lift: 0 12px 28px -14px rgba(66, 41, 25, 0.35);
 }
 
 @media (max-width: 1199px) {

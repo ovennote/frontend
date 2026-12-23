@@ -11,6 +11,7 @@ import cookieFirstRecord from '@/assets/images/characters/cookie/first-record.pn
 import cookieWriting from '@/assets/images/characters/cookie/writing.png'
 import mongsilAnalyzing from '@/assets/images/characters/mongsil/analyzing.png'
 import photoCookie from '@/assets/images/photo-home-cookie.jpg'
+import CountUp from '@/components/common/CountUp.vue'
 import LineIcon from '@/components/common/LineIcon.vue'
 import RecommendedRecipes from '@/components/recipe/RecommendedRecipes.vue'
 import { dashboardApi } from '@/api/dashboard'
@@ -107,7 +108,7 @@ watch(
 
         <template v-else>
           <!-- 나의 베이킹 노트 -->
-          <article class="card card--notes" aria-labelledby="notes-title">
+          <article v-reveal="0" class="card card--notes" aria-labelledby="notes-title">
             <h2 id="notes-title" class="card__head">
               <LineIcon name="book-open" :size="24" />
               나의 베이킹 노트
@@ -116,11 +117,11 @@ watch(
               <dl class="notes__stats" :aria-busy="dashboardState === 'loading'">
                 <div class="stat">
                   <dt class="stat__label">진행 중</dt>
-                  <dd class="stat__value">{{ counts.ing }}<span class="stat__unit">개</span></dd>
+                  <dd class="stat__value"><CountUp :value="counts.ing" /><span class="stat__unit">개</span></dd>
                 </div>
                 <div class="stat">
                   <dt class="stat__label">기록</dt>
-                  <dd class="stat__value">{{ counts.versions }}<span class="stat__unit">개</span></dd>
+                  <dd class="stat__value"><CountUp :value="counts.versions" /><span class="stat__unit">개</span></dd>
                 </div>
               </dl>
               <img class="character" :src="cookieWriting" alt="" />
@@ -132,7 +133,7 @@ watch(
           </article>
 
           <!-- 최근 남긴 기록 -->
-          <article class="card card--recent" aria-labelledby="recent-title">
+          <article v-reveal="1" class="card card--recent" aria-labelledby="recent-title">
             <h2 id="recent-title" class="card__head">
               <LineIcon name="clipboard" :size="24" />
               최근 남긴 기록
@@ -181,7 +182,7 @@ watch(
           </article>
 
           <!-- 다음 시도를 함께 생각해요 -->
-          <article class="card card--next" aria-labelledby="next-title">
+          <article v-reveal="2" class="card card--next" aria-labelledby="next-title">
             <h2 id="next-title" class="card__head">
               <LineIcon name="sparkles" :size="24" />
               다음 시도를 함께 생각해요
@@ -213,7 +214,7 @@ watch(
           <button class="retry" type="button" @click="loadStories">다시 시도</button>
         </p>
         <ul v-else class="stories__track">
-          <li v-for="(story, i) in stories" :key="story.versionId" class="story" :class="{ 'story--featured': i === 0 }">
+          <li v-for="(story, i) in stories" :key="story.versionId" v-reveal="i" class="story" :class="{ 'story--featured': i === 0 }">
             <img v-if="story.photo" class="story__photo" :src="story.photo" alt="" />
             <div v-else class="story__photo story__photo--empty" aria-hidden="true">
               <LineIcon name="image" :size="32" />

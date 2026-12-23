@@ -122,7 +122,9 @@ async function onAnswer() {
     <template v-else-if="state === 'loading'">
       <img class="ai__character" :src="mongsilSaved" alt="" />
       <div class="ai__text" role="status">
-        <h2 id="ai-title" class="ai__title">몽실이가 기록을 살펴보고 있어요</h2>
+        <h2 id="ai-title" class="ai__title">
+          몽실이가 기록을 살펴보고 있어요<span class="typing-dots" aria-hidden="true"><i /><i /><i /></span>
+        </h2>
         <p>레시피와 굽기 조건, 남겨둔 결과를 함께 읽고 있어요.</p>
       </div>
     </template>

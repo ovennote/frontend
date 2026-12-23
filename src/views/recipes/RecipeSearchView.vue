@@ -221,7 +221,7 @@ onMounted(async () => {
 
       <template v-else>
         <ul class="cards">
-          <li v-for="recipe in items" :key="recipe.recipeId">
+          <li v-for="(recipe, i) in items" :key="recipe.recipeId" v-reveal="i">
             <article class="card">
               <p class="card__tags">
                 <TagPill>{{ recipe.menuName || '기타' }}</TagPill>
@@ -401,11 +401,19 @@ onMounted(async () => {
   border: 1px solid var(--color-line);
   border-radius: var(--radius-20);
   background: var(--color-surface);
-  transition: transform 0.15s;
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
 }
 
+/* 마우스를 올리면 살짝 떠오르고 그림자가 진다 (OVENOTE-181) */
 .card:hover {
-  transform: translateY(-2px);
+  transform: translateY(-5px);
+  box-shadow: var(--shadow-lift);
+}
+
+.card:active {
+  transform: translateY(-2px) scale(0.99);
 }
 
 .card:focus-within {
