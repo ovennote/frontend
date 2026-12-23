@@ -3,7 +3,9 @@
      Figma의 '이전 기록에서 바꾼 점'·'오븐·환경 메모'는 API에 칸이 없어 아직 받지 않는다.
      새 기록의 2단계에 처음 들어오면 기온·습도를 기상청 값으로 채운다(OVENOTE-73). AI 분석 요청은 분석 기능에서 연결한다.
      OVENOTE-165: 챗봇에서 '이 대화로 기록하기'로 오면(?chatSessionId=) 대화 요약을 추가 정보에 채우고,
-     몽실이가 고른 바꿔 볼 값을 옆에 보여 준다. 제안은 [적용]을 눌러야 칸에 들어간다. -->
+     몽실이가 고른 바꿔 볼 값을 옆에 보여 준다. 제안은 [적용]을 눌러야 칸에 들어간다.
+     OVENOTE-201: 새 기록이면 옆의 '몽실이 대화 불러오기'로 저장한 대화를 골라 같은 내용을 채울 수 있다.
+     대화로 페이지를 만들었거나(?chatPage=new) 있던 페이지에 이어 쓰면(?chatPage=continue) 그 안내를 보여 준다. -->
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -17,6 +19,7 @@ import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
 import ChatDraftPanel from '@/components/version/ChatDraftPanel.vue'
+import ChatPickPanel from '@/components/version/ChatPickPanel.vue'
 import { chatApi } from '@/api/chat'
 import { pagesApi } from '@/api/pages'
 import { usersApi } from '@/api/users'
@@ -25,7 +28,13 @@ import { recipesApi } from '@/api/recipes'
 import { weatherApi } from '@/api/weather'
 import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
-import { applySuggestion, chatMemo, chatSessionIdFrom, isSuggestionApplied } from '@/utils/chatDraft'
+import {
+  applySuggestion,
+  chatMemo,
+  chatPageNotice,
+  chatSessionIdFrom,
+  isSuggestionApplied,
+} from '@/utils/chatDraft'
 import { forkStartNote } from '@/utils/fork'
 import { fromRecipe, recipeStartNote } from '@/utils/recipe'
 import { hasErrors } from '@/utils/validators'
@@ -71,6 +80,7 @@ const loadProblem = ref('') // notFound | forbidden | error
 
 // 대화로 기록하기 (OVENOTE-165)
 const chat = ref(null) // { sessionId, title, summary }
+const chatNotice = ref('') // 대화로 페이지를 만들었는지·이어 쓰는지 (OVENOTE-201)
 const draft = reactive({ loading: false, error: '', suggestions: [], baseVersionNo: null })
 let draftRequest = 0
 
@@ -157,12 +167,31 @@ async function startFromChat() {
   } catch {
     return
   }
+  chatNotice.value = chatPageNotice(route.query.chatPage, page.value)
   const memo = chatMemo(chat.value.summary)
   if (memo && !form.additionalInfo) {
     form.additionalInfo = memo
     savedSnapshot = JSON.stringify(form)
   }
   loadDraft()
+}
+
+// 몽실이 대화 불러오기 (OVENOTE-201): 저장한 대화를 고르면 챗봇에서 온 것처럼 요약·제안을 채운다.
+// 사용자가 고른 것이라 작성 중으로 본다(나가면 확인 창)
+function onPickChat(session) {
+  chat.value = session
+  const memo = chatMemo(session.summary)
+  if (memo && !form.additionalInfo.trim()) form.additionalInfo = memo
+  loadDraft()
+}
+
+// 다른 대화 고르기: 대화 요약을 그대로 둔 '추가 정보'는 비운다(직접 고친 글은 그대로)
+function onChangeChat() {
+  if (chat.value && form.additionalInfo === chatMemo(chat.value.summary)) form.additionalInfo = ''
+  chat.value = null
+  chatNotice.value = ''
+  draftRequest += 1
+  Object.assign(draft, { loading: false, error: '', suggestions: [], baseVersionNo: null })
 }
 
 async function loadDraft() {
@@ -197,6 +226,7 @@ async function load() {
   carriedFrom.value = null
   recipeNote.value = ''
   chat.value = null
+  chatNotice.value = ''
   Object.assign(draft, { loading: false, error: '', suggestions: [], baseVersionNo: null })
   try {
     if (isEdit.value) {
@@ -825,10 +855,11 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
           </div>
         </form>
 
-        <aside class="columns__side" :class="{ 'columns__side--chat': chat && step < 3 }">
+        <aside class="columns__side" :class="{ 'columns__side--chat': (chat || !isEdit) && step < 3 }">
           <ChatDraftPanel
             v-if="chat && step < 3"
             :chat="chat"
+            :notice="chatNotice"
             :form="form"
             :suggestions="draft.suggestions"
             :base-version-no="draft.baseVersionNo"
@@ -837,7 +868,9 @@ watch(() => [route.name, route.params.pageId, route.params.versionId], load, { i
             @apply="onApplySuggestion"
             @apply-all="onApplyAll"
             @retry="loadDraft"
+            @change="onChangeChat"
           />
+          <ChatPickPanel v-else-if="!isEdit && step < 3" @pick="onPickChat" />
           <!-- Figma: Baking note (1·2단계) -->
           <section v-if="step < 3" class="card side-note" aria-label="작성 도움말">
             <img class="side-note__character" :src="cookieWelcome" alt="" />

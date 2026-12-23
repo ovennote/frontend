@@ -1,5 +1,6 @@
 <!-- 대화로 기록하기 (OVENOTE-165): 기록 작성 화면 옆에 '몽실이와 나눈 대화' 요약과 몽실이가 고른 바꿔 볼 값을 보여 준다.
-     제안은 [적용]을 눌러야 입력칸에 들어간다(AI가 숫자를 잘못 뽑아도 기록이 바로 틀어지지 않게). -->
+     제안은 [적용]을 눌러야 입력칸에 들어간다(AI가 숫자를 잘못 뽑아도 기록이 바로 틀어지지 않게).
+     OVENOTE-201: 대화로 페이지를 정한 안내(notice)와 [다른 대화 고르기](change)를 더했다. -->
 <script setup>
 import { computed } from 'vue'
 
@@ -13,8 +14,9 @@ const props = defineProps({
   baseVersionNo: { type: Number, default: null },
   loading: { type: Boolean, default: false },
   error: { type: String, default: '' },
+  notice: { type: String, default: '' },
 })
-const emit = defineEmits(['apply', 'apply-all', 'retry'])
+const emit = defineEmits(['apply', 'apply-all', 'retry', 'change'])
 
 const rows = computed(() =>
   props.suggestions.map((s) => ({
@@ -44,6 +46,7 @@ const status = computed(() =>
         <h2 id="draft-title" class="draft__title">{{ chat?.title || '대화에서 이어 쓰는 기록' }}</h2>
       </div>
     </div>
+    <p v-if="notice" class="draft__notice" role="status">{{ notice }}</p>
     <p v-if="chat?.summary" class="draft__summary">{{ chat.summary }}</p>
 
     <h3 class="draft__sub">바꿔 볼 값</h3>
@@ -76,6 +79,7 @@ const status = computed(() =>
     <button v-if="pending > 1" type="button" class="draft__all" @click="emit('apply-all')">
       남은 {{ pending }}개 모두 적용
     </button>
+    <button type="button" class="draft__link" @click="emit('change')">다른 대화 고르기</button>
   </section>
 </template>
 
@@ -120,6 +124,16 @@ const status = computed(() =>
   font-family: var(--font-display);
   font-size: 20px;
   line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.draft__notice {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-12);
+  background: var(--color-sage);
+  font-size: var(--text-label);
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
 

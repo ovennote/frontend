@@ -6,7 +6,8 @@
      대화창은 정해진 높이 안에서 스크롤하고, 맨 아래를 보고 있을 때만 새 글을 따라 내려간다.
      OVENOTE-163: 화면을 열면 늘 새 대화. 나가면 대화가 초기화되고, [대화 저장]을 누른 대화만 AI 요약으로 대시보드에 남는다.
      저장하지 않은 대화가 있으면 다른 화면으로 가거나 탭을 닫을 때 확인 창을 띄운다.
-     OVENOTE-165: [이 대화로 기록하기] → 대화를 저장하고 참고하던 페이지의 새 기록(없으면 페이지 고르기)으로 넘어간다. -->
+     OVENOTE-165: [이 대화로 기록하기] → 대화를 저장하고 참고하던 페이지의 새 기록(없으면 페이지 고르기)으로 넘어간다.
+     OVENOTE-201: 참고하던 페이지가 없으면 대화에 나온 메뉴의 페이지를 찾거나 만들어 바로 새 기록으로 간다. -->
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
@@ -23,7 +24,7 @@ import { usersApi } from '@/api/users'
 import { versionsApi } from '@/api/versions'
 import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
-import { recordRoute } from '@/utils/chatDraft'
+import { recordPageRoute, recordRoute } from '@/utils/chatDraft'
 import {
   CHAT_CONTENT_MAX,
   CHAT_LEAVE_CONFIRM,
@@ -296,9 +297,21 @@ async function recordFromChat() {
   recording.value = true
   try {
     if (!(await save())) return
-    await router.push(recordRoute(appliedPageId.value, sessionId.value))
+    await router.push(await recordTarget())
   } finally {
     recording.value = false
+  }
+}
+
+// 참고하던 페이지가 없으면 대화에 나온 메뉴로 페이지를 찾거나 만들어 바로 새 기록으로 (OVENOTE-201).
+// 메뉴를 못 정하면 페이지 고르기·메뉴 고르기로. 서버가 실패하면 예전처럼 페이지 고르기로
+async function recordTarget() {
+  if (appliedPageId.value) return recordRoute(appliedPageId.value, sessionId.value)
+  try {
+    const result = await chatApi.recordPage(sessionId.value)
+    return recordPageRoute(result, sessionId.value, pages.value.length > 0)
+  } catch {
+    return recordRoute('', sessionId.value)
   }
 }
 

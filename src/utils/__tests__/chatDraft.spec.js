@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest'
 
 import {
   CHAT_MEMO_PREFIX,
+  CHAT_PICK_SUMMARY_MAX,
   applySuggestion,
   chatMemo,
+  chatMenuIdsFrom,
+  chatPageNotice,
+  chatPickSummary,
   chatSessionIdFrom,
   draftStatus,
   formatSuggestion,
   isSuggestionApplied,
+  recordPageRoute,
   recordRoute,
 } from '../chatDraft'
 import { VERSION_TEXT_MAX, emptyVersionForm } from '../version'
@@ -25,6 +30,49 @@ function form(values = {}) {
     ...values,
   }
 }
+
+describe('recordPageRoute · chatMenuIdsFrom · chatPageNotice (OVENOTE-201)', () => {
+  const PAGE = { pageId: 12, title: '나의 마카롱 연구', menu: { menuId: 1, name: '마카롱' } }
+  it('페이지를 정했으면 바로 새 기록. 새로 만들었는지 주소에 남긴다', () => {
+    expect(recordPageRoute({ page: PAGE, created: true, candidates: [] }, 31, false)).toEqual({
+      name: 'version-create',
+      params: { pageId: '12' },
+      query: { chatSessionId: '31', chatPage: 'new' },
+    })
+    expect(recordPageRoute({ page: PAGE, created: false, candidates: [] }, 31, true).query.chatPage).toBe('continue')
+  })
+  it('못 정했으면 페이지가 있을 때 고르기, 없을 때 메뉴만 고르는 페이지 만들기', () => {
+    const unclear = { page: null, created: false, candidates: [{ menuId: 4, name: '초코칩쿠키' }, { menuId: 1, name: '마카롱' }] }
+    expect(recordPageRoute(unclear, 31, true)).toEqual({ name: 'write', query: { chatSessionId: '31', menuIds: '4,1' } })
+    expect(recordPageRoute(unclear, 31, false)).toEqual({
+      name: 'page-create',
+      query: { next: 'write', chatSessionId: '31', menuIds: '4,1' },
+    })
+    expect(recordPageRoute({ page: null, created: false, candidates: [] }, 31, false)).toEqual({
+      name: 'page-create',
+      query: { next: 'write', chatSessionId: '31' },
+    })
+  })
+  it('주소의 메뉴 후보는 양의 정수만', () => {
+    expect(chatMenuIdsFrom({ menuIds: '4,1' })).toEqual([4, 1])
+    expect(chatMenuIdsFrom({ menuIds: '4,x,0,1.5,' })).toEqual([4])
+    expect(chatMenuIdsFrom({})).toEqual([])
+    expect(chatMenuIdsFrom(null)).toEqual([])
+  })
+  it('기록 화면 안내', () => {
+    expect(chatPageNotice('new', PAGE)).toBe("몽실이와 이야기한 마카롱 기록을 '나의 마카롱 연구' 페이지에 새로 시작해요.")
+    expect(chatPageNotice('continue', PAGE)).toBe("몽실이와 이야기한 마카롱 기록을 '나의 마카롱 연구' 페이지에 이어서 써요.")
+    expect(chatPageNotice(undefined, PAGE)).toBe('')
+    expect(chatPageNotice('new', null)).toBe('')
+  })
+  it('저장한 대화 요약은 길면 자른다', () => {
+    expect(chatPickSummary('  짧은 요약 ')).toBe('짧은 요약')
+    const long = chatPickSummary('가'.repeat(CHAT_PICK_SUMMARY_MAX + 5))
+    expect(long).toHaveLength(CHAT_PICK_SUMMARY_MAX)
+    expect(long.endsWith('…')).toBe(true)
+    expect(chatPickSummary(null)).toBe('')
+  })
+})
 
 describe('recordRoute · chatSessionIdFrom (OVENOTE-165)', () => {
   it('참고하던 페이지가 있으면 새 기록, 없으면 페이지 고르기', () => {
