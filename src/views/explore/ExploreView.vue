@@ -1,14 +1,17 @@
 <!-- 레시피 탐색(공개 피드). Figma: v2 · explore / all · following · filtered · filters open (1440 · 768 · 390)
      로그인 없이도 열린다. 필터·정렬·검색어는 주소(?type&sort&category&group&menu&symptom&q)에 남겨 새로고침·뒤로 가기에도 유지
      OVENOTE-167: 필터를 분류(제과·제빵) → 메뉴 → 증상 순서로 한 단계씩 보여 준다.
-     전체 사용자·팔로잉은 상단 메뉴 '레시피 탐색'의 서브 메뉴에서 고른다(마우스를 올릴 수 없는 태블릿·모바일은 화면 안에서도). -->
+     전체 사용자·팔로잉은 상단 메뉴 '레시피 탐색'의 서브 메뉴에서 고른다(마우스를 올릴 수 없는 태블릿·모바일은 화면 안에서도).
+     OVENOTE-183: '더 보기' 대신 페이지 번호. 한 줄 3개 × 10줄(30개)이 기본, 60·90개씩도. 주소 ?page&size -->
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import cookieNoResults from '@/assets/images/characters/cookie/no-results.png'
 import LineIcon from '@/components/common/LineIcon.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
+import PageSizePicker from '@/components/common/PageSizePicker.vue'
+import PaginationNav from '@/components/common/PaginationNav.vue'
 import PillButton from '@/components/common/PillButton.vue'
 import TagPill from '@/components/common/TagPill.vue'
 import { feedApi } from '@/api/feed'
@@ -16,6 +19,8 @@ import { pagesApi } from '@/api/pages'
 import { recipeBookApi } from '@/api/recipeBook'
 import { useAuthStore } from '@/stores/auth'
 import { parseApiError } from '@/utils/apiErrors'
+import { prefersReducedMotion } from '@/utils/motion'
+import { pageCount, parsePaging, rangeText, toPagingQuery } from '@/utils/paging'
 import { successBadge } from '@/utils/badge'
 import {
   FEED_CATEGORIES,
@@ -42,13 +47,12 @@ import {
 } from '@/utils/feed'
 import { bookmarkButton } from '@/utils/recipeBook'
 
-const PAGE_SIZE = 12
-
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
 const state = computed(() => parseFeedQuery(route.query))
+const paging = computed(() => parsePaging(route.query))
 const menus = ref([])
 const allSymptoms = ref([])
 const menuName = computed(() => menus.value.find((m) => m.menuId === state.value.menuId)?.name ?? '')
@@ -78,13 +82,13 @@ const filtered = computed(() =>
 
 const items = ref([])
 const total = ref(0)
-const page = ref(1)
 const loading = ref(true)
-const loadingMore = ref(false)
 const error = ref('')
 const notice = ref('')
 
 const cards = computed(() => items.value.map((item) => ({ item, card: feedCard(item) })))
+const pages = computed(() => pageCount(total.value, paging.value.size))
+const range = computed(() => rangeText({ ...paging.value, total: total.value }))
 const empty = computed(() =>
   feedEmptyState({
     type: state.value.type,
@@ -107,9 +111,10 @@ const searchText = ref(state.value.q)
 
 let requestId = 0 // 필터를 빨리 바꿔도 마지막 요청 결과만 보이게
 
-async function load({ more = false } = {}) {
+async function load() {
   const id = ++requestId
   const current = state.value
+  const { page, size } = paging.value
   // 로그인 없이 '팔로잉'은 서버에 묻지 않고 로그인 안내를 보여 준다
   if (current.type === 'following' && !auth.isLoggedIn) {
     items.value = []
@@ -117,9 +122,7 @@ async function load({ more = false } = {}) {
     loading.value = false
     return
   }
-  const nextPage = more ? page.value + 1 : 1
-  if (more) loadingMore.value = true
-  else loading.value = true
+  loading.value = true
   error.value = ''
   try {
     const data = await feedApi.list({
@@ -130,27 +133,59 @@ async function load({ more = false } = {}) {
       menuId: current.menuId,
       symptomIds: symptomIdsFor(allSymptoms.value, current.symptoms, current.menuId),
       q: current.q,
-      page: nextPage,
-      size: PAGE_SIZE,
+      page,
+      size,
     })
     if (id !== requestId) return
-    items.value = more ? [...items.value, ...data.items] : data.items
+    items.value = data.items
     total.value = data.total
-    page.value = data.page
-  } catch {
-    if (id === requestId) error.value = '기록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'
-  } finally {
-    if (id === requestId) {
-      loading.value = false
-      loadingMore.value = false
+  } catch (err) {
+    if (id !== requestId) return
+    // 주소의 쪽 번호가 범위를 넘으면(글이 줄었거나 직접 고친 주소) 1쪽으로
+    if (err?.response?.status === 404 && page > 1) {
+      goPage(1, { replace: true })
+      return
     }
+    items.value = []
+    error.value = '기록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'
+  } finally {
+    if (id === requestId) loading.value = false
   }
 }
 
+// 필터·검색이 바뀌면 1쪽부터. 보는 개수는 그대로 둔다
 function update(patch) {
   notice.value = ''
-  router.replace({ query: toFeedQuery({ ...state.value, ...patch }) })
+  router.replace({
+    query: { ...toFeedQuery({ ...state.value, ...patch }), ...toPagingQuery({ page: 1, size: paging.value.size }) },
+  })
 }
+
+// 쪽을 옮기면 뒤로 가기로 앞 쪽에 돌아올 수 있게 기록을 남긴다
+function goPage(page, { replace = false } = {}) {
+  const query = { ...toFeedQuery(state.value), ...toPagingQuery({ page, size: paging.value.size }) }
+  router[replace ? 'replace' : 'push']({ query })
+}
+
+function changeSize(size) {
+  router.replace({ query: { ...toFeedQuery(state.value), ...toPagingQuery({ page: 1, size }) } })
+}
+
+// 새 쪽을 다 불러오면 목록 머리로 올려 준다
+const resultsHead = ref(null)
+let scrollAfterLoad = false
+
+function onPageChange(page) {
+  scrollAfterLoad = true
+  goPage(page)
+}
+
+watch(loading, async (now) => {
+  if (now || !scrollAfterLoad) return
+  scrollAfterLoad = false
+  await nextTick()
+  resultsHead.value?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
+})
 
 function selectCategory(value) {
   if (value === category.value) return
@@ -384,11 +419,14 @@ onMounted(async () => {
     </section>
 
     <section class="results" aria-labelledby="results-title">
-      <header class="results__header">
-        <h2 id="results-title" class="results__title">{{ title }}</h2>
-        <span v-if="!loading && !error && !(state.type === 'following' && !auth.isLoggedIn)" class="results__count">
-          {{ total }}개
-        </span>
+      <header ref="resultsHead" class="results__header">
+        <div class="results__heading">
+          <h2 id="results-title" class="results__title">{{ title }}</h2>
+          <span v-if="!loading && !error && !(state.type === 'following' && !auth.isLoggedIn)" class="results__count">
+            {{ range }}
+          </span>
+        </div>
+        <PageSizePicker v-if="total > 0" :size="paging.size" @change="changeSize" />
       </header>
 
       <p v-if="notice" class="error" role="alert">{{ notice }}</p>
@@ -475,17 +513,7 @@ onMounted(async () => {
           </li>
         </ul>
 
-        <PillButton
-          v-if="items.length < total"
-          class="results__more"
-          variant="surface"
-          :arrow="false"
-          :loading="loadingMore"
-          @click="load({ more: true })"
-        >
-          더 보기
-        </PillButton>
-        <p v-else class="results__end">여기까지 최근 기록을 모두 살펴봤어요.</p>
+        <PaginationNav :page="paging.page" :count="pages" label="레시피 탐색 페이지" @change="onPageChange" />
       </template>
     </section>
   </main>
@@ -720,9 +748,19 @@ onMounted(async () => {
 
 .results__header {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
+  scroll-margin-top: 96px; /* 쪽을 옮긴 뒤 위 메뉴(76px)에 가리지 않게 */
+}
+
+.results__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
 }
 
 .results__title {
@@ -734,17 +772,6 @@ onMounted(async () => {
 
 .results__count {
   flex: none;
-  font-size: var(--text-label);
-  color: var(--color-muted);
-}
-
-.results__more {
-  align-self: center;
-}
-
-.results__end {
-  margin: 0;
-  text-align: center;
   font-size: var(--text-label);
   color: var(--color-muted);
 }
