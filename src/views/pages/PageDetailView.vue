@@ -1,8 +1,9 @@
 <!-- 베이킹 페이지 상세 + 관리(수정·삭제). Figma: v2 · series / 나의 초코칩 쿠키 연구 (1440 · 390)
      버전 기록은 OVENOTE-72에서 연결. '버전 나란히 비교'는 OVENOTE-102 비교 화면으로 간다.
-     OVENOTE-169: 대시보드에 있던 목표 달성도 그래프·버전별 재료 배합 변화를 이 노트 안으로 옮김 -->
+     OVENOTE-169: 대시보드에 있던 목표 달성도 그래프·버전별 재료 배합 변화를 이 노트 안으로 옮김
+     OVENOTE-69: 페이지 수정에서 대표 사진 바꾸기·기본 사진으로 (POST·DELETE /pages/{id}/cover/) -->
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import mongsilRetry from '@/assets/images/characters/mongsil/retry.png'
@@ -14,6 +15,7 @@ import LineIcon from '@/components/common/LineIcon.vue'
 import NoteCard from '@/components/common/NoteCard.vue'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PillButton from '@/components/common/PillButton.vue'
+import CoverPicker from '@/components/page/CoverPicker.vue'
 import ForkAction from '@/components/page/ForkAction.vue'
 import TagPill from '@/components/common/TagPill.vue'
 import { pagesApi } from '@/api/pages'
@@ -34,6 +36,7 @@ import {
 } from '@/utils/bakingPage'
 import { followButton } from '@/utils/follow'
 import { forkSource, forkTargetVersionId } from '@/utils/fork'
+import { coverAction } from '@/utils/pageCover'
 import { recipeSource } from '@/utils/recipe'
 import { bookmarkButton } from '@/utils/recipeBook'
 import { hasErrors } from '@/utils/validators'
@@ -65,6 +68,9 @@ async function load(pageId) {
   bookmarkError.value = ''
   follow.value = null
   followError.value = ''
+  // 만들기 화면에서 대표 사진을 못 올리고 넘어왔으면 알려 준다 (OVENOTE-67)
+  coverNotice.value = window.history.state?.notice ?? ''
+  if (coverNotice.value) window.history.replaceState({ ...window.history.state, notice: undefined }, '') // 한 번만
   try {
     page.value = await pagesApi.getPage(pageId)
     if (!isOwner.value) loadFollow(page.value.author.userId)
@@ -84,13 +90,45 @@ const errors = reactive({ title: '', goal: '' })
 const formMessage = ref('')
 const savedMessage = ref('')
 const saving = ref(false)
+const coverNotice = ref('')
+
+// 대표 사진: 고른 파일·지우기는 '저장'을 누를 때 반영한다
+const cover = reactive({ file: null, preview: '', removed: false })
+const coverPreviewUrl = computed(() => {
+  if (cover.preview) return cover.preview
+  if (cover.removed || !page.value?.hasCover) return ''
+  return page.value.coverImageUrl
+})
+
+function resetCover() {
+  if (cover.preview) URL.revokeObjectURL(cover.preview)
+  Object.assign(cover, { file: null, preview: '', removed: false })
+}
+onBeforeUnmount(resetCover)
+
+function onCoverPick(file) {
+  resetCover()
+  Object.assign(cover, { file, preview: URL.createObjectURL(file) })
+}
+
+function onCoverRemove() {
+  resetCover()
+  cover.removed = true
+}
 
 function startEdit() {
   Object.assign(form, { title: page.value.title, goal: page.value.goal, status: page.value.status })
   Object.assign(errors, { title: '', goal: '' })
+  resetCover()
   formMessage.value = ''
   savedMessage.value = ''
+  coverNotice.value = ''
   editing.value = true
+}
+
+function cancelEdit() {
+  resetCover()
+  editing.value = false
 }
 
 async function onSave() {
@@ -100,20 +138,33 @@ async function onSave() {
   if (hasErrors(errors)) return
 
   const changes = pageChanges(page.value, form)
-  if (!Object.keys(changes).length) {
-    editing.value = false
+  const coverTodo = coverAction({ ...cover, hasCover: page.value.hasCover })
+  if (!Object.keys(changes).length && !coverTodo) {
+    cancelEdit()
     return
   }
   saving.value = true
   try {
-    page.value = await pagesApi.updatePage(page.value.pageId, changes)
+    const pageId = page.value.pageId
+    if (Object.keys(changes).length) page.value = await pagesApi.updatePage(pageId, changes)
+    if (coverTodo) {
+      if (coverTodo === 'upload') await pagesApi.uploadCover(pageId, cover.file)
+      else await pagesApi.deleteCover(pageId)
+      // 지우면 최근 기록 사진·메뉴 사진으로 돌아가므로 서버가 고른 커버를 다시 받는다
+      page.value = await pagesApi.getPage(pageId)
+    }
+    resetCover()
     editing.value = false
     savedMessage.value = '페이지 정보를 저장했어요.'
   } catch (error) {
-    const { fieldErrors, message } = parseApiError(error, ['title', 'goal', 'status'])
+    const { fieldErrors, message } = parseApiError(error, ['title', 'goal', 'status', 'image'])
     if (fieldErrors.status) {
       formMessage.value = fieldErrors.status
       delete fieldErrors.status
+    }
+    if (fieldErrors.image) {
+      formMessage.value = fieldErrors.image
+      delete fieldErrors.image
     }
     Object.assign(errors, fieldErrors)
     if (message) formMessage.value = message
@@ -250,10 +301,22 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
             @input="errors.goal = ''"
           />
           <BaseField v-model="form.status" as="select" label="진행 상태" :options="PAGE_STATUS_OPTIONS" />
+          <CoverPicker
+            :preview-url="coverPreviewUrl"
+            :placeholder="page.menu.name"
+            :can-remove="Boolean(cover.file) || (page.hasCover && !cover.removed)"
+            :hint="
+              cover.file || cover.removed
+                ? '저장하면 바뀌어요.'
+                : 'JPG·PNG, 10MB 이하. 안 고르면 최근 기록 사진이나 메뉴 사진을 써요.'
+            "
+            @pick="onCoverPick"
+            @remove="onCoverRemove"
+          />
           <p class="note">메뉴({{ page.menu.name }})는 만든 뒤에 바꿀 수 없어요.</p>
           <p v-if="formMessage" class="error" role="alert">{{ formMessage }}</p>
           <div class="actions">
-            <PillButton variant="surface" :arrow="false" :disabled="saving" @click="editing = false">취소</PillButton>
+            <PillButton variant="surface" :arrow="false" :disabled="saving" @click="cancelEdit">취소</PillButton>
             <PillButton type="submit" :loading="saving">저장</PillButton>
           </div>
         </NoteCard>
@@ -297,6 +360,7 @@ watch(() => route.params.pageId, (id) => id && load(id), { immediate: true })
             <span v-else>{{ forkSource(page.forkedFrom) }}</span>
           </p>
           <p v-if="savedMessage" class="saved" role="status">{{ savedMessage }}</p>
+          <p v-if="coverNotice" class="error" role="alert">{{ coverNotice }}</p>
           <div v-if="isOwner" class="actions">
             <PillButton variant="surface" :arrow="false" @click="startEdit">페이지 수정</PillButton>
             <PillButton variant="surface" :arrow="false" :loading="deleting" @click="onDelete">페이지 삭제</PillButton>

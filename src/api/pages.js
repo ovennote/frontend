@@ -15,6 +15,17 @@ export const pagesApi = {
 
   deletePage: (pageId) => client.delete(`/pages/${pageId}/`),
 
+  // 대표 사진 올리기(교체) → 새 coverImageUrl (OVENOTE-16). 지우면 최근 기록 사진·메뉴 사진으로 돌아간다
+  uploadCover: (pageId, file) => {
+    const body = new FormData()
+    body.append('image', file)
+    return client
+      .post(`/pages/${pageId}/cover/`, body, { headers: { 'Content-Type': 'multipart/form-data' } })
+      .then((r) => r.data.coverImageUrl)
+  },
+
+  deleteCover: (pageId) => client.delete(`/pages/${pageId}/cover/`),
+
   // 9장 버전 나란히 비교 → { versions, diffFields, ratings } (OVENOTE-102)
   compareVersions: (pageId, versionIds) =>
     client.get(`/pages/${pageId}/compare/`, { params: { versionIds: versionIds.join(',') } }).then((r) => r.data),
