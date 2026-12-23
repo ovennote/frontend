@@ -5,7 +5,8 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import cookieFirst from '@/assets/images/characters/cookie/first-record.png'
-import heroCookies from '@/assets/images/photo-cookie.png'
+// 사진 시트를 배너 최대 폭(430px)의 2배로 줄인 WebP (OVENOTE-52·53, 2.7MB → 55KB)
+import heroCookies from '@/assets/images/photo-cookie-sheet.webp'
 import PageHeading from '@/components/common/PageHeading.vue'
 import PageSummaryCard from '@/components/page/PageSummaryCard.vue'
 import PillButton from '@/components/common/PillButton.vue'

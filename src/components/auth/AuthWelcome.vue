@@ -1,7 +1,7 @@
 <script setup>
 // 로그인·회원가입 왼쪽 환영 영역. Figma: Authentication / Welcome
 // 사진은 시트에서 잘라 쓰고, 캐릭터는 배경이 투명한 개별 PNG를 사용한다.
-import photoSheet from '@/assets/images/photo-cookie.png'
+import photoCookie from '@/assets/images/photo-cookie-single.webp'
 import cookieWelcome from '@/assets/images/characters/cookie/welcome.png'
 import mongsilFirstRecord from '@/assets/images/characters/mongsil/first-record.png'
 
@@ -19,7 +19,8 @@ const characters = {
 <template>
   <section class="welcome">
     <div class="welcome__photo">
-      <img :src="photoSheet" alt="종이 위에 놓인 초코칩 쿠키" />
+      <!-- 모바일에서는 사진 칸을 숨기므로(아래 CSS) lazy로 두면 내려받지도 않는다 -->
+      <img :src="photoCookie" alt="종이 위에 놓인 초코칩 쿠키" width="768" height="512" loading="lazy" decoding="async" />
     </div>
     <div class="welcome__note">
       <div class="welcome__sticker">
@@ -42,7 +43,8 @@ const characters = {
   border-radius: var(--radius-28);
 }
 
-/* 사진 시트(2×2)에서 오른쪽 위 쿠키 컷: 522×240 프레임에 1044px 폭, 왼쪽 -522 / 위 -54 */
+/* 사진 시트(2×2)의 오른쪽 위 쿠키 컷만 잘라 둔 사진(OVENOTE-52·53, 2.7MB PNG → 42KB WebP).
+   522×240 프레임에 가운데 맞춤 = 예전 '시트 200% 폭, 왼쪽 -100% / 위 -22.5%'와 같은 자리 */
 .welcome__photo {
   position: relative;
   aspect-ratio: 522 / 240;
@@ -52,10 +54,10 @@ const characters = {
 
 .welcome__photo img {
   position: absolute;
-  width: 200%;
-  max-width: none;
-  left: -100%;
-  top: -22.5%;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .welcome__note {
