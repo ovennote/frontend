@@ -35,4 +35,8 @@ export const pagesApi = {
     client
       .get('/users/me/pages/', { params: { page, size, ...(status ? { status } : {}) } })
       .then((r) => r.data),
+
+  // 15장 내 버전 최신순(비공개 포함) → { items: [RecentVersion], page, size, total }. 나의 연구실 '최근 베이킹 기록' (OVENOTE-197)
+  listMyVersions: ({ page = 1, size = 3 } = {}) =>
+    client.get('/users/me/versions/', { params: { page, size } }).then((r) => r.data),
 }
