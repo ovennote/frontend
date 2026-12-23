@@ -258,7 +258,6 @@ onMounted(async () => {
             <article class="card">
               <p class="card__tags">
                 <TagPill>{{ recipe.menuName || '기타' }}</TagPill>
-                <TagPill v-if="!recipe.verified" tone="butter">검수 전</TagPill>
               </p>
               <h3 class="card__title">
                 <RouterLink class="card__link" :to="{ name: 'recipe-detail', params: { recipeId: recipe.recipeId } }">

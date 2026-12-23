@@ -78,8 +78,6 @@ function startWithRecipe() {
       <section class="summary" aria-label="레시피 요약">
         <p class="summary__tags">
           <TagPill>{{ recipe.menuName || '기타' }}</TagPill>
-          <TagPill v-if="recipe.verified" tone="sage">팀 검수 완료</TagPill>
-          <TagPill v-else tone="butter">팀 검수 전</TagPill>
         </p>
         <dl class="summary__facts">
           <div v-if="recipe.servings" class="summary__fact">
